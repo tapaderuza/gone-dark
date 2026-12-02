@@ -85,8 +85,8 @@ export const Splash = () => {
         </h1>
         <p className="mx-auto mt-2 max-w-[22rem] text-[15px] leading-snug text-muted">
           {s
-            ? `A ship switched off its transponder near ${s.regionName}.`
-            : 'A ship switched off its transponder.'}{' '}
+            ? `A boat lost its lights and radio near ${s.regionName}.`
+            : 'A boat lost its lights and radio.'}{' '}
           Find it with six sonar buoys.
         </p>
       </div>

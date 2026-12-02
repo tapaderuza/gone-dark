@@ -46,11 +46,11 @@ export const recapText = (
   const chart = rows.map(([label, n]) =>
     `${label} ${bar(n, max)}${n ? ` ${n}` : ''}`.trimEnd()
   );
-  const found = `${s.won} found the ship`;
+  const found = `${s.won} found the boat`;
   const lines = [
     `**Search over: Gone Dark #${day} · ${regionName}**`,
     '',
-    `${s.players} searched · ${found} · it was hiding at **${shipLabel}** · the expert needed ${par} buoy${par === 1 ? '' : 's'}.`,
+    `${s.players} searched · ${found} · the boat was at **${shipLabel}** · the expert needed ${par} buoy${par === 1 ? '' : 's'}.`,
     '',
     'Buoys used by the people who found it:',
     '',
@@ -58,6 +58,6 @@ export const recapText = (
   ];
   if (s.bestStreak > 1)
     lines.push('', `Longest streak still alive: ${s.bestStreak} days.`);
-  lines.push('', "A new ship has gone dark. Today's post is up: good hunting.");
+  lines.push('', "Another boat has gone dark. Today's post is up: fair winds.");
   return lines.join('\n');
 };

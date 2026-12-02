@@ -20,7 +20,7 @@ triggers.post('/on-app-install', async (c) => {
   }
 });
 
-/** Scheduler: a new ship goes dark every day at 00:02 UTC. */
+/** Scheduler: a new boat goes dark every day at 00:02 UTC. */
 export const scheduler = new Hono();
 
 scheduler.post('/daily-post', async (c) => {

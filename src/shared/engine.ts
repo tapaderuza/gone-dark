@@ -34,7 +34,7 @@ export type RegionData = {
 };
 
 export type Clue = {
-  /** Cell of the last transponder fix. */
+  /** Cell of the boat's last radio call. */
   cell: number;
   hoursDark: number;
   knots: number;
@@ -105,7 +105,7 @@ export const seaCells = (mask: string): number[] => {
   return out;
 };
 
-/** Cells the ship can reach from the last fix within `reach` cells, moving by sea (8 directions). */
+/** Cells the ship can reach from the last call within `reach` cells, moving by sea (8 directions). */
 export const reachable = (
   mask: string,
   from: number,

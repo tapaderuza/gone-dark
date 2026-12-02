@@ -27,8 +27,8 @@ test('recap stays quiet when nobody played', () => {
 test('recap names the day, the region, the ship and the par', () => {
   const t = recapText(7, 'Torres Strait', cellName(26), 3, stats())!;
   assert.match(t, /Gone Dark #7 · Torres Strait/);
-  assert.match(t, /12 searched · 9 found the ship/);
-  assert.match(t, /hiding at \*\*C3\*\*/);
+  assert.match(t, /12 searched · 9 found the boat/);
+  assert.match(t, /the boat was at \*\*C3\*\*/);
   assert.match(t, /expert needed 3 buoys/);
   assert.match(t, /Longest streak still alive: 4 days/);
 });

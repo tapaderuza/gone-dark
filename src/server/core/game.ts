@@ -38,6 +38,8 @@ const key = {
   /** Weekly points per player: week 1 = days 1-7. */
   week: (week: number) => `gd:week:${week}`,
   names: 'gd:names',
+  /** postId -> id of the app's pinned results comment ('pending' while it is being made). */
+  resultsThread: 'gd:results',
 };
 
 export const weekOf = (day: number): number => Math.floor((day - 1) / 7) + 1;
@@ -116,11 +118,17 @@ export const ensureDailyPost = async (
       entry: 'default',
       postData: { day },
       textFallback: {
-        text: `Gone Dark #${day}: a ship has switched off its transponder near ${region.name}. Drop sonar buoys to find it. Open this post on reddit.com or in the Reddit app to play.`,
+        text: `Gone Dark #${day}: a boat lost its lights and radio near ${region.name}. Drop sonar buoys to find it. Open this post on reddit.com or in the Reddit app to play.`,
       },
     });
     await redis.hSet(key.posts, { [String(day)]: post.id });
     await redis.set(key.postDay(post.id), String(day));
+    try {
+      await ensureResultsThread(post.id, day);
+    } catch (error) {
+      // Not fatal: the first player to share makes it instead.
+      console.error('Gone Dark: could not make the results comment', error);
+    }
     return { postId: post.id, created: true };
   } catch (error) {
     await redis.hDel(key.posts, [String(day)]);
@@ -173,7 +181,7 @@ const recordStreak = async (
 };
 
 /**
- * When a new ship goes dark, the app comments on yesterday's post with how the community did.
+ * When a new boat goes dark, the app comments on yesterday's post with how the community did.
  * Posts once per day (gd:recaps), stays quiet if nobody played, never throws.
  */
 export const postRecap = async (day: number): Promise<string> => {
@@ -212,7 +220,8 @@ export const postRecap = async (day: number): Promise<string> => {
       text,
     });
     try {
-      await comment.distinguish(true);
+      // Distinguished but not pinned: the pinned spot belongs to the results comment.
+      await comment.distinguish();
     } catch {
       /* distinguishing is a nicety */
     }
@@ -387,6 +396,84 @@ export const dropBuoy = async (
   return getState(day);
 };
 
+const resultsThreadText = (day: number, regionName: string): string =>
+  [
+    `**Results for Gone Dark #${day} · ${regionName}**`,
+    '',
+    'Finished the search? Press **Post my result** in the game and it lands here as a reply.',
+    'Tell the others how you read the buoys, but keep the final square to yourself until tomorrow.',
+  ].join('\n');
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The one pinned comment per post that results are replied to. Devvit's rules
+ * keep player scores out of top-level comments, so the app owns this thread.
+ * Made with the daily post, or on the first share for posts made before it existed.
+ */
+export const ensureResultsThread = async (
+  postId: string,
+  day: number
+): Promise<string> => {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const existing = await redis.hGet(key.resultsThread, postId);
+    if (existing && existing !== 'pending') return existing;
+    if (!existing) {
+      const claimed = await redis.hSetNX(key.resultsThread, postId, 'pending');
+      if (claimed) {
+        try {
+          const comment = await reddit.submitComment({
+            id: postId as `t3_${string}`,
+            text: resultsThreadText(day, regionFor(day).name),
+          });
+          try {
+            await comment.distinguish(true);
+          } catch (error) {
+            console.error(
+              'Gone Dark: could not pin the results comment',
+              error
+            );
+          }
+          await redis.hSet(key.resultsThread, { [postId]: comment.id });
+          return comment.id;
+        } catch (error) {
+          await redis.hDel(key.resultsThread, [postId]);
+          throw error;
+        }
+      }
+    }
+    // Another request is making it right now.
+    await sleep(300);
+  }
+  throw new Error('The results comment is not ready yet');
+};
+
+const replyWithResult = async (
+  postId: string,
+  day: number,
+  text: string
+): Promise<void> => {
+  const parent = await ensureResultsThread(postId, day);
+  try {
+    await reddit.submitComment({
+      id: parent as `t1_${string}`,
+      text,
+      runAs: 'USER',
+    });
+  } catch (error) {
+    // The pinned comment may have been removed by a moderator: make a new one once.
+    console.error('Gone Dark: reply to the results comment failed', error);
+    const stored = await redis.hGet(key.resultsThread, postId);
+    if (stored === parent) await redis.hDel(key.resultsThread, [postId]);
+    const fresh = await ensureResultsThread(postId, day);
+    await reddit.submitComment({
+      id: fresh as `t1_${string}`,
+      text,
+      runAs: 'USER',
+    });
+  }
+};
+
 export const shareResult = async (
   day: number
 ): Promise<GameState | ApiError> => {
@@ -408,7 +495,7 @@ export const shareResult = async (
     play.drops,
     play.status === 'won'
   );
-  await reddit.submitComment({ id: postId, text, runAs: 'USER' });
+  await replyWithResult(postId, day, text);
   play.shared = true;
   await redis.set(key.play(day, userId), JSON.stringify(play));
   // The streak shows next to the player's name in this subreddit. Best effort:

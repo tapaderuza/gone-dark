@@ -122,12 +122,12 @@ const Help = ({
   >
     <div className="w-full rounded-t-2xl border-t border-white/10 bg-panel px-5 pb-5 pt-4">
       <h2 id="help-title" className="text-[19px] font-semibold">
-        A ship has gone dark
+        A boat has gone dark
       </h2>
       <p className="mt-1 text-[14px] leading-snug text-muted">
-        It switched off its transponder after the last fix{' '}
-        <span className="text-amber">⊕</span>. You have six sonar buoys to find
-        it.
+        Its lights and radio failed after its last call{' '}
+        <span className="text-amber">⊕</span>, but the engine still runs. You
+        have six sonar buoys to find the crew.
       </p>
       <table className="mt-3 w-full text-[14px]">
         <tbody>
@@ -175,11 +175,11 @@ const Help = ({
         </tbody>
       </table>
       <p className="mt-2 text-[13px] text-muted">
-        Drop a buoy right on the ship for <b className="text-text">Contact</b>.
+        Drop a buoy right on the boat for <b className="text-text">Contact</b>.
         One square ≈ {Math.round(cellKm)} km.
       </p>
       <p className="mt-1 text-[11px] text-muted/80">
-        Real coastlines from Natural Earth (public domain). New ship every day
+        Real coastlines from Natural Earth (public domain). New boat every day
         at 00:02 UTC.
       </p>
       <button
@@ -246,7 +246,7 @@ const Result = ({
       <p className="text-[14px] leading-snug text-muted">
         {won
           ? `Found at ${ship} with ${n} buoy${n > 1 ? 's' : ''}.`
-          : `It slipped away at ${ship}.`}{' '}
+          : `It was drifting at ${ship}.`}{' '}
         The expert needed {gs.par}.
         {pct !== null && ` ${pct}% of searchers needed more.`}
       </p>
@@ -285,7 +285,7 @@ const Result = ({
           className="h-11 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
         >
           {gs.shared
-            ? 'Posted to comments'
+            ? 'Posted to the pinned results'
             : sharing
               ? 'Posting…'
               : 'Post my result'}
@@ -328,14 +328,14 @@ const Result = ({
           className="mt-2 h-10 w-full rounded-xl border border-amber/60 text-[14px] font-semibold text-amber disabled:border-white/10 disabled:text-muted"
         >
           {gs.joined
-            ? `Joined r/${gs.subreddit} · tomorrow's ship lands in your feed`
+            ? `Joined r/${gs.subreddit} · tomorrow's boat lands in your feed`
             : joining
               ? 'Joining…'
-              : `Join r/${gs.subreddit} for tomorrow's ship`}
+              : `Join r/${gs.subreddit} for tomorrow's boat`}
         </button>
       )}
       <p className="mt-2 text-center text-[12px] text-muted">
-        Next ship goes dark in{' '}
+        Next boat goes dark in{' '}
         <span className="font-mono text-text">{countdown}</span>
       </p>
     </section>
@@ -419,7 +419,7 @@ export const App = () => {
     setNotice(
       lit.has(cell) || gs.drops.length === 0
         ? null
-        : 'The ship cannot be here, but a buoy here can still listen.'
+        : 'The boat cannot be here, but a buoy here can still listen.'
     );
     setSelected(cell);
   };
@@ -473,7 +473,7 @@ export const App = () => {
     if (!last) {
       return {
         color: '#ffb547',
-        title: `Dark for ${gs.clue.hoursDark} h · up to ${gs.clue.knots} knots`,
+        title: `Last call ${gs.clue.hoursDark} h ago · up to ${gs.clue.knots} knots`,
         detail: `It is somewhere in the lit water: ${lit.size} squares.`,
       };
     }
@@ -520,7 +520,7 @@ export const App = () => {
           >
             {gs.drops.length === 0 ? (
               <>
-                The ship is somewhere in the <b>lit blue water</b>. Tap a
+                The boat is somewhere in the <b>lit blue water</b>. Tap a
                 square, then drop a sonar buoy.
               </>
             ) : (

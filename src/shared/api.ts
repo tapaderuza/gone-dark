@@ -44,7 +44,7 @@ export type GameState = {
     top: { name: string; points: number }[];
     mine: number;
   } | null;
-  /** ISO time when the next ship goes dark. */
+  /** ISO time when the next boat goes dark. */
   nextAt: string;
 };
 
