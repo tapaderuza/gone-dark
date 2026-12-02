@@ -3,7 +3,7 @@ name: CI
 
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'polish-ci']
   pull_request:
     branches: ['main']
 
