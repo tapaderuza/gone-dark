@@ -25,9 +25,11 @@ I love deduction puzzles where every clue shrinks the map, and I wanted one wher
 - Land blocks sound, so a buoy behind an island hears Silent. That puts the straits and islands into the logic.
 - You get six buoys. Drop one right on the boat for Contact.
 - When you finish, you see where the whole subreddit dropped its buoys as a heatmap. You also get a histogram of how many buoys people needed, your streak, the weekly leaderboard and the expert solver's count for the day.
-- Each post has one pinned results comment from the app. "Post my result" adds a spoiler-free reply (`🔈 🔉 🔊 🎯`) under it, only when you press it, and sets your streak as user flair. The rest of the comments stay free for talking about how people read the buoys.
+- Each post has one pinned results comment from the app. "Comment my result" adds a spoiler-free reply (`🔈 🔉 🔊 🎯`) under it from your account, only when you press it, and the button says so. The rest of the comments stay free for talking about how people read the buoys.
+- "Streak flair" is a separate button that shows your streak next to your name in the subreddit.
 - Every night the app posts a recap on yesterday's post: how many searched, how many found the boat and where it was.
-- A Join button subscribes you, so tomorrow's boat shows up in your feed.
+- A Join button subscribes you, so tomorrow's boat shows up in your feed, and the result card names tomorrow's place and sea state.
+- Every buoy pings, and the echo comes back sooner and louder the nearer the engine. Contact plays a chime and, on phones, a short buzz. A ring sweeps out from each buoy and the ruled-out water fades away. A speaker button mutes it all.
 
 ## How I built it
 
@@ -40,6 +42,9 @@ I love deduction puzzles where every clue shrinks the map, and I wanted one wher
   - a greedy expert solver that picks the buoy leaving the fewest possible squares.
 - Puzzles are deterministic per day and checked before posting: the solver must find the boat in five buoys wherever it is, so no day comes down to luck.
 - The boat's position never reaches the client until you finish, and the server judges every buoy.
+- Sounds are synthesised with Web Audio, so there are no audio files to download.
+- Devvit Journeys: one journey per search, from the first buoy to Contact, with progress per buoy and the score at the end.
+- Per-player data expires 30 days after the last visit, following the Devvit Rules.
 
 ## Challenges
 
@@ -49,11 +54,11 @@ I love deduction puzzles where every clue shrinks the map, and I wanted one wher
 ## What's next
 
 - Harder weekend modes: a boat that keeps drifting with the current, and fog that shortens buoy range.
-- Devvit Journeys, so completions and streaks show in Reddit's Games tab.
+- Get the journey map approved, so completions and streaks show in Reddit's Games tab.
 
 ## Testing instructions for judges
 
-The demo community is private and has devvit-dev-bot installed. Open the demo post and press "Start the search". The first search shows a hint on the chart. Tap any lit square, then "Drop buoy". The panel tells you what the buoy heard and how many squares still fit. Finish a search to see the heatmap, the histogram and the leaderboard on the result card.
+The demo community is private and has devvit-dev-bot installed. Open the demo post and press "Start the search". The first search shows a hint on the chart. Tap any lit square, then "Drop buoy". The panel tells you what the buoy heard and how many squares still fit. Finish a search to see the heatmap ("Everyone's buoys"), the histogram and the weekly leaderboard on the result card. Sound is on by default; the speaker button in the header mutes it.
 
 ## Video script (under 60 s)
 

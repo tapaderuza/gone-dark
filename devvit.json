@@ -53,5 +53,8 @@
   },
   "dev": {
     "subreddit": "gone_dark_daily_dev"
+  },
+  "marketingAssets": {
+    "icon": "assets/icon.png"
   }
 }
