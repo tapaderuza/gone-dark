@@ -142,6 +142,8 @@ export const ensureDailyPost = async (
     });
     await redis.hSet(key.posts, { [String(day)]: post.id });
     await redis.set(key.postDay(post.id), String(day));
+    // Usernames saved before weekly name hashes existed: let them age out too.
+    await redis.expire(key.legacyNames, WEEK_TTL_S);
     try {
       await ensureResultsThread(post.id, day);
     } catch (error) {
