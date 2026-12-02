@@ -18,6 +18,7 @@ import {
   isSea,
   makePuzzle,
   regionForDay,
+  seaStateForDay,
   shareText,
   type Drop,
   type Puzzle,
@@ -37,12 +38,23 @@ const key = {
   joined: (userId: string) => `gd:joined:${userId}`,
   /** Weekly points per player: week 1 = days 1-7. */
   week: (week: number) => `gd:week:${week}`,
-  names: 'gd:names',
+  /** Usernames for that week's leaderboard. */
+  weekNames: (week: number) => `gd:names:${week}`,
+  /** Before weekly name hashes existed; read as a fallback only. */
+  legacyNames: 'gd:names',
   /** postId -> id of the app's pinned results comment ('pending' while it is being made). */
   resultsThread: 'gd:results',
 };
 
 export const weekOf = (day: number): number => Math.floor((day - 1) / 7) + 1;
+
+/**
+ * Devvit Rules ask apps to drop stored user data within about 30 days. Per-player
+ * keys expire on their own; the timer restarts each time the player plays.
+ */
+const USER_DATA_TTL_S = 30 * 86400;
+/** A week's leaderboard is shown for that week only. */
+const WEEK_TTL_S = 14 * 86400;
 /** A ship found with n buoys earns 7 - n points (6 for one buoy, 1 for six). */
 export const pointsFor = (buoys: number): number =>
   Math.max(1, MAX_DROPS + 1 - buoys);
@@ -56,26 +68,33 @@ const readLeaderboard = async (
     by: 'rank',
     reverse: true,
   });
-  const names = rows.length
-    ? await redis.hMGet(
-        key.names,
-        rows.map((r) => r.member)
-      )
-    : [];
+  const members = rows.map((r) => r.member);
+  const [names, legacy] = rows.length
+    ? await Promise.all([
+        redis.hMGet(key.weekNames(week), members),
+        redis.hMGet(key.legacyNames, members),
+      ])
+    : [[], []];
   const mine = userId
     ? Number((await redis.zScore(key.week(week), userId)) ?? 0)
     : 0;
   return {
     week,
     top: rows.map((r, i) => ({
-      name: names[i] ?? 'a searcher',
+      name: names[i] ?? legacy[i] ?? 'a searcher',
       points: r.score,
     })),
     mine,
   };
 };
 
-type Play = { drops: Drop[]; status: Status; shared: boolean };
+type Play = {
+  drops: Drop[];
+  status: Status;
+  shared: boolean;
+  /** The player chose to wear today's streak as flair. */
+  flair?: boolean;
+};
 const NEW_PLAY: Play = { drops: [], status: 'playing', shared: false };
 
 export const today = (): number => Math.max(1, dayNumber(new Date()));
@@ -123,6 +142,8 @@ export const ensureDailyPost = async (
     });
     await redis.hSet(key.posts, { [String(day)]: post.id });
     await redis.set(key.postDay(post.id), String(day));
+    // Usernames saved before weekly name hashes existed: let them age out too.
+    await redis.expire(key.legacyNames, WEEK_TTL_S);
     try {
       await ensureResultsThread(post.id, day);
     } catch (error) {
@@ -143,6 +164,15 @@ const readPlay = async (
   if (!userId) return { ...NEW_PLAY, drops: [] };
   const raw = await redis.get(key.play(day, userId));
   return raw ? (JSON.parse(raw) as Play) : { ...NEW_PLAY, drops: [] };
+};
+
+const savePlay = async (
+  day: number,
+  userId: string,
+  play: Play
+): Promise<void> => {
+  await redis.set(key.play(day, userId), JSON.stringify(play));
+  await redis.expire(key.play(day, userId), USER_DATA_TTL_S);
 };
 
 const readStreak = async (
@@ -174,6 +204,7 @@ const recordStreak = async (
     current: String(current),
     best: String(best),
   });
+  await redis.expire(key.streak(userId), USER_DATA_TTL_S);
   // The longest streak alive among today's players, for tomorrow's recap (a rare race only under-counts).
   const dayBest = Number((await redis.hGet(key.stats(day), 'beststreak')) ?? 0);
   if (current > dayBest)
@@ -287,10 +318,15 @@ export const getState = async (day: number): Promise<GameState> => {
     streak,
     community: await readCommunity(day, finished),
     shared: play.shared,
+    flair: Boolean(play.flair),
     subreddit: context.subredditName ?? '',
     joined: Boolean(joined),
     leaderboard: finished ? await readLeaderboard(day, userId) : null,
     nextAt: nextShipAt(day),
+    tomorrow: {
+      regionName: regionFor(day + 1).name,
+      seaState: seaStateForDay(day + 1),
+    },
   };
 };
 
@@ -307,6 +343,7 @@ export const joinSubreddit = async (
     return { type: 'error', code: 'login', message: 'Log in to join.' };
   await reddit.subscribeToCurrentSubreddit();
   await redis.set(key.joined(userId), '1');
+  await redis.expire(key.joined(userId), USER_DATA_TTL_S);
   return getState(day);
 };
 
@@ -375,14 +412,14 @@ export const dropBuoy = async (
       redis.hIncrBy(key.stats(day), 'won', 1),
       redis.hIncrBy(key.stats(day), `w${play.drops.length}`, 1),
       recordStreak(userId, day, true),
-      redis.zIncrBy(
-        key.week(weekOf(day)),
-        userId,
-        pointsFor(play.drops.length)
-      ),
-      reddit
-        .getCurrentUsername()
-        .then((name) => (name ? redis.hSet(key.names, { [userId]: name }) : 0))
+      redis
+        .zIncrBy(key.week(weekOf(day)), userId, pointsFor(play.drops.length))
+        .then(() => redis.expire(key.week(weekOf(day)), WEEK_TTL_S)),
+      reddit.getCurrentUsername().then(async (name) => {
+        if (!name) return;
+        await redis.hSet(key.weekNames(weekOf(day)), { [userId]: name });
+        await redis.expire(key.weekNames(weekOf(day)), WEEK_TTL_S);
+      })
     );
   } else if (play.drops.length >= MAX_DROPS) {
     play.status = 'lost';
@@ -391,7 +428,7 @@ export const dropBuoy = async (
       recordStreak(userId, day, false)
     );
   }
-  writes.push(redis.set(key.play(day, userId), JSON.stringify(play)));
+  writes.push(savePlay(day, userId, play));
   await Promise.all(writes);
   return getState(day);
 };
@@ -504,25 +541,45 @@ export const shareResult = async (
   );
   await replyWithResult(postId, day, text);
   play.shared = true;
-  await redis.set(key.play(day, userId), JSON.stringify(play));
-  // The streak shows next to the player's name in this subreddit. Best effort:
-  // a failure here must not undo the comment that was just posted.
-  try {
-    const [username, streak] = await Promise.all([
-      reddit.getCurrentUsername(),
-      readStreak(userId, day),
-    ]);
-    if (username && context.subredditName && streak.current > 0) {
-      await reddit.setUserFlair({
-        subredditName: context.subredditName,
-        username,
-        text: streakFlair(streak.current, streak.best),
-        backgroundColor: '#ffb547',
-        textColor: 'dark',
-      });
-    }
-  } catch (error) {
-    console.error('Gone Dark: could not set streak flair', error);
-  }
+  await savePlay(day, userId, play);
+  return getState(day);
+};
+
+/**
+ * Shows the player's streak as user flair in this subreddit. Its own button,
+ * never bundled with commenting: Devvit Rules keep each such action a separate choice.
+ */
+export const wearStreakFlair = async (
+  day: number
+): Promise<GameState | ApiError> => {
+  const userId = context.userId;
+  if (!userId)
+    return { type: 'error', code: 'login', message: 'Log in to set flair.' };
+  const [play, streak, username] = await Promise.all([
+    readPlay(day, userId),
+    readStreak(userId, day),
+    reddit.getCurrentUsername(),
+  ]);
+  if (play.status === 'playing')
+    return {
+      type: 'error',
+      code: 'invalid',
+      message: 'Finish the search first.',
+    };
+  if (!username || !context.subredditName || streak.current < 1)
+    return {
+      type: 'error',
+      code: 'invalid',
+      message: 'Find a boat to start a streak first.',
+    };
+  await reddit.setUserFlair({
+    subredditName: context.subredditName,
+    username,
+    text: streakFlair(streak.current, streak.best),
+    backgroundColor: '#ffb547',
+    textColor: 'dark',
+  });
+  play.flair = true;
+  await savePlay(day, userId, play);
   return getState(day);
 };

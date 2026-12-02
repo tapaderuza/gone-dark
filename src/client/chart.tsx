@@ -54,6 +54,26 @@ type Props = {
   onConfirm: () => void;
 };
 
+/** The sound wave leaving a fresh buoy: one sweep out to the edge of what it heard. */
+const Ping = ({ drop }: { drop: Drop }) => (
+  <circle
+    cx={cx(drop.cell)}
+    cy={cy(drop.cell)}
+    r={
+      drop.band === 0
+        ? 1.5
+        : drop.band === 4
+          ? BAND_LIMITS[2]
+          : BAND_LIMITS[drop.band - 1]
+    }
+    fill="none"
+    stroke={BAND_COLORS[drop.band]}
+    strokeWidth={0.08}
+    className="ping"
+    aria-hidden
+  />
+);
+
 const Ring = ({ drop, faded }: { drop: Drop; faded: boolean }) => {
   const x = cx(drop.cell);
   const y = cy(drop.cell);
@@ -150,6 +170,7 @@ export const Chart = (p: Props) => {
 
   const heatMax = p.heat ? Math.max(1, ...Object.values(p.heat)) : 1;
   const last = p.drops.length - 1;
+  const lastDrop = p.drops.at(-1);
   const shallow: number[] = [];
   for (let i = 0; i < CELLS; i++) if (!isSea(p.mask, i)) shallow.push(i);
 
@@ -207,6 +228,7 @@ export const Chart = (p: Props) => {
             width={1}
             height={1}
             fill="url(#ruled)"
+            className="fade-in"
           />
         ))}
         {shallow.map((c) => (
@@ -248,6 +270,7 @@ export const Chart = (p: Props) => {
             faded={i !== last || p.ship !== null}
           />
         ))}
+        {lastDrop && <Ping key={`p${lastDrop.cell}`} drop={lastDrop} />}
         <g stroke="#ffb547" strokeWidth={0.06} fill="none" aria-hidden>
           <circle cx={cx(p.clue.cell)} cy={cy(p.clue.cell)} r={0.26} />
           <path
@@ -280,6 +303,19 @@ export const Chart = (p: Props) => {
         ))}
         {p.ship !== null && (
           <g transform={`translate(${cx(p.ship)} ${cy(p.ship)})`}>
+            {p.found &&
+              [0, 1, 2].map((i) => (
+                <circle
+                  key={`burst${i}`}
+                  r={2.4}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth={0.06}
+                  className="burst"
+                  style={{ animationDelay: `${i * 0.25}s` }}
+                  aria-hidden
+                />
+              ))}
             <circle
               r={0.5}
               fill="none"

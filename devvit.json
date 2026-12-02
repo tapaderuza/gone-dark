@@ -21,11 +21,9 @@
     "redis": true,
     "reddit": {
       "enable": true,
-      "asUser": [
-        "SUBMIT_COMMENT",
-        "SUBSCRIBE_TO_SUBREDDIT"
-      ]
-    }
+      "asUser": ["SUBMIT_COMMENT", "SUBSCRIBE_TO_SUBREDDIT"]
+    },
+    "journeys": true
   },
   "menu": {
     "items": [
@@ -55,5 +53,8 @@
   },
   "dev": {
     "subreddit": "gone_dark_daily_dev"
+  },
+  "marketingAssets": {
+    "icon": "assets/icon.png"
   }
 }

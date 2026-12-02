@@ -330,7 +330,7 @@ export const makePuzzle = (
 
 // --- Sharing --------------------------------------------------------------------
 
-const BAND_SYMBOLS = ['🎯', '🔊', '🔉', '🔈', '🔇'] as const;
+export const BAND_SYMBOLS = ['🎯', '🔊', '🔉', '🔈', '🔇'] as const;
 
 export const shareText = (
   day: number,

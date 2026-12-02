@@ -17,7 +17,7 @@ App page: [developers.reddit.com/apps/gone-dark-daily](https://developers.reddit
    - **Loud**, **Clear** or **Faint**: the boat is near, middling or far (the distances in km are shown for that map).
    - **Silent**: the boat is far away, or an island blocks the sound.
 4. Squares that no longer fit every reading go dark. Use the six buoys to narrow it down to one square and drop on it.
-5. When you finish, see where everyone else dropped their buoys, how many buoys people needed, and this week's leaderboard. **Post my result** replies to the pinned results comment and shows your streak as flair.
+5. When you finish, see where everyone else dropped their buoys, how many buoys people needed, and this week's leaderboard. **Comment my result** replies to the pinned results comment from your account. **Streak flair** shows your streak next to your name in the subreddit.
 
 A new boat goes dark every day at 00:02 UTC. Every puzzle can be solved in five buoys or fewer.
 
@@ -33,11 +33,24 @@ A new boat goes dark every day at 00:02 UTC. Every puzzle can be solved in five 
 
 - Once you finish, you can see **everyone's buoys** on the chart: a heatmap of how the subreddit searched that day.
 - A histogram shows how many buoys people needed, and where you stand.
-- Each post has one pinned **results comment** from the app. **Post my result** adds your spoiler-free line (`🔈 🔉 🔊 🎯`) as a reply to it, and only when you press it, so the comments stay a conversation instead of a wall of scores.
-- Streaks count the days in a row you find the boat. Posting your result also sets your streak as user flair in the subreddit.
+- Each post has one pinned **results comment** from the app. **Comment my result** adds your spoiler-free line (`🔈 🔉 🔊 🎯`) as a reply to it, and only when you press it, so the comments stay a conversation instead of a wall of scores.
+- Streaks count the days in a row you find the boat. **Streak flair** is its own button: it sets your streak as user flair in the subreddit, and nothing else does.
 - A **weekly leaderboard** for the subreddit (Redis sorted set): each boat found scores 7 minus the buoys used.
 - Every night the app comments a **recap** of yesterday's search on yesterday's post: how many searched, how many found it, and where the expert's buoys went.
-- A **Join** button subscribes you to the subreddit, so tomorrow's boat lands in your feed.
+- A **Join** button subscribes you to the subreddit, so tomorrow's boat lands in your feed. The result card also names tomorrow's place and sea state.
+
+## Feel
+
+- Every buoy pings. The echo comes back sooner and louder the nearer the engine, a Silent buoy pings into nothing, and Contact plays a short chime. The sounds are synthesised with Web Audio, so there is nothing extra to download. The speaker button mutes them on this device.
+- A ring sweeps out from each new buoy to the edge of what it heard, ruled-out water fades to hatching, and Contact bursts around the boat. Phones that support it buzz on Contact. Reduced-motion settings turn the animation off.
+
+## Devvit Journeys
+
+Each search is one journey: `Journey.Start` when the first buoy goes in the water, `Journey.Progress` after every buoy, and `Journey.End` with `win` and `score` (7 minus the buoys used, 0 when lost). `App.Ready` fires when the chart is on screen, and taps after the search (comment, flair, join, heatmap) are interactions. Express serves the `@devvit/analytics` router at `/api/telemetry`; Hono serves the rest. Reddit drops the events until it approves the journey map.
+
+## Data
+
+Per-player keys (plays, streaks, the Join flag) expire 30 days after the player's last visit, and weekly leaderboards after two weeks, as the Devvit Rules recommend.
 
 ## Develop
 

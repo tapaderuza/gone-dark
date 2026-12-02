@@ -34,6 +34,8 @@ export type GameState = {
   streak: { current: number; best: number };
   community: Community;
   shared: boolean;
+  /** The player chose to wear their streak as flair today. */
+  flair: boolean;
   /** The subreddit this post lives in, without "r/". */
   subreddit: string;
   /** The player pressed "Join" here (we cannot read real membership). */
@@ -46,6 +48,8 @@ export type GameState = {
   } | null;
   /** ISO time when the next boat goes dark. */
   nextAt: string;
+  /** A teaser for tomorrow's search. */
+  tomorrow: { regionName: string; seaState: SeaState };
 };
 
 export type DropRequest = { cell: number };

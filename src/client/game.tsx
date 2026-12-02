@@ -1,11 +1,12 @@
 import './index.css';
 
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GameState } from '../shared/api';
 import {
   BAND_LIMITS,
   BAND_NAMES,
+  BAND_SYMBOLS,
   SEA_STATE_NAMES,
   bandRangeKm,
   candidates,
@@ -22,8 +23,19 @@ import {
   loadState,
   shareResult,
   toast,
+  wearFlair,
 } from './api';
 import { BAND_COLORS, Chart, cellLabel } from './chart';
+import { journeys } from './journeys';
+import {
+  buzz,
+  isMuted,
+  playLost,
+  playReading,
+  playSplash,
+  primeAudio,
+  setMuted,
+} from './sound';
 
 const INTRO_KEY = 'gd:intro-seen';
 const introSeen = (): boolean => {
@@ -198,6 +210,8 @@ const Result = ({
   onToggleHeat,
   onShare,
   sharing,
+  onFlair,
+  flairing,
   onJoin,
   joining,
 }: {
@@ -206,9 +220,12 @@ const Result = ({
   onToggleHeat: () => void;
   onShare: () => void;
   sharing: boolean;
+  onFlair: () => void;
+  flairing: boolean;
   onJoin: () => void;
   joining: boolean;
 }) => {
+  const [tab, setTab] = useState<'today' | 'week'>('today');
   const won = gs.status === 'won';
   const n = gs.drops.length;
   const c = gs.community;
@@ -227,15 +244,21 @@ const Result = ({
     won && finished > 1 ? Math.round((100 * needMore) / finished) : null;
   const countdown = useCountdown(gs.nextAt);
   const ship = gs.ship === null ? '' : cellLabel(gs.ship);
+  const symbols = gs.drops.map((d) => BAND_SYMBOLS[d.band]).join(' ');
+  const who = gs.username ? `u/${gs.username}` : 'you';
+  const board = gs.leaderboard;
+  const myRank = board
+    ? board.top.findIndex((r) => r.name === gs.username) + 1
+    : 0;
 
   return (
     <section
-      className="border-t border-white/10 bg-panel px-4 pb-4 pt-3"
+      className="border-t border-white/10 bg-panel px-4 pb-3 pt-2.5 landscape:md:flex landscape:md:w-[24rem] landscape:md:shrink-0 landscape:md:flex-col landscape:md:justify-center landscape:md:overflow-y-auto landscape:md:border-l landscape:md:border-t-0"
       aria-live="polite"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2
-          className={`text-[22px] font-bold uppercase tracking-[0.12em] ${won ? 'text-text' : 'text-loud'}`}
+          className={`text-[20px] font-bold uppercase tracking-[0.12em] ${won ? 'text-text' : 'text-loud'}`}
         >
           {won ? 'Contact' : 'Lost contact'}
         </h2>
@@ -243,100 +266,148 @@ const Result = ({
           Streak {gs.streak.current} · best {gs.streak.best}
         </span>
       </div>
-      <p className="text-[14px] leading-snug text-muted">
+      <p className="text-[13px] leading-snug text-muted">
         {won
           ? `Found at ${ship} with ${n} buoy${n > 1 ? 's' : ''}.`
           : `It was drifting at ${ship}.`}{' '}
         The expert needed {gs.par}.
         {pct !== null && ` ${pct}% of searchers needed more.`}
       </p>
-      <div
-        className="mt-3 flex h-16 items-end gap-1.5"
-        role="img"
-        aria-label="How everyone did today, by buoys used"
-      >
-        {bars.map((b) => (
-          <div
-            key={b.label}
-            className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+
+      <div className="mt-2 flex gap-1 text-[12px] font-semibold" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'today'}
+          onClick={() => setTab('today')}
+          className={`rounded-full px-3 py-1 ${tab === 'today' ? 'bg-white/15 text-text' : 'text-muted'}`}
+        >
+          Today · {c.players.toLocaleString('en-US')} searched
+        </button>
+        {board && (
+          <button
+            role="tab"
+            aria-selected={tab === 'week'}
+            onClick={() => setTab('week')}
+            className={`rounded-full px-3 py-1 ${tab === 'week' ? 'bg-white/15 text-text' : 'text-muted'}`}
           >
-            <span className="font-mono text-[10px] text-muted">
-              {b.count || ''}
-            </span>
-            <div
-              className="w-full rounded-t-[4px]"
-              style={{
-                height: `${Math.max(5, (70 * b.count) / max)}%`,
-                background: b.mine ? '#ffb547' : 'rgba(157,179,191,0.35)',
-              }}
-            />
-            <span
-              className={`font-mono text-[11px] ${b.mine ? 'text-amber' : 'text-muted'}`}
-            >
-              {b.label}
-            </span>
-          </div>
-        ))}
+            This week{myRank ? ` · you #${myRank}` : ''}
+          </button>
+        )}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button
-          onClick={onShare}
-          disabled={gs.shared || sharing}
-          className="h-11 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
-        >
-          {gs.shared
-            ? 'Posted to the pinned results'
-            : sharing
-              ? 'Posting…'
-              : 'Post my result'}
-        </button>
-        <button
-          onClick={onToggleHeat}
-          aria-pressed={showHeat}
-          className="h-11 rounded-xl border border-white/20 text-[14px] font-semibold"
-        >
-          {showHeat ? 'Hide the crowd' : "Everyone's buoys"}
-        </button>
-      </div>
-      {gs.leaderboard && gs.leaderboard.top.length > 0 && (
-        <div className="mt-3 rounded-xl border border-white/10 px-3 py-2">
-          <div className="label flex justify-between">
-            <span>This week in r/{gs.subreddit}</span>
-            <span>you: {gs.leaderboard.mine} pts</span>
-          </div>
-          <ol className="mt-1 space-y-0.5 text-[13px]">
-            {gs.leaderboard.top.map((r, i) => (
+      <div className="mt-1 h-[4.5rem]" role="tabpanel">
+        {tab === 'week' && board ? (
+          <ol className="grid h-full grid-cols-1 content-start gap-y-0.5 overflow-hidden text-[13px]">
+            {board.top.slice(0, 3).map((r, i) => (
               <li key={r.name} className="flex justify-between">
-                <span className={r.name === gs.username ? 'text-amber' : ''}>
+                <span
+                  className={`truncate ${r.name === gs.username ? 'text-amber' : ''}`}
+                >
                   {i + 1}. u/{r.name}
                 </span>
                 <span className="font-mono text-muted">{r.points}</span>
               </li>
             ))}
+            {!myRank && (
+              <li className="flex justify-between text-amber">
+                <span>you</span>
+                <span className="font-mono">{board.mine}</span>
+              </li>
+            )}
           </ol>
-        </div>
-      )}
-      {gs.streak.current > 0 && !gs.shared && (
-        <p className="mt-1.5 text-center text-[11px] text-muted">
-          Posting also shows your streak as flair in r/{gs.subreddit}.
-        </p>
-      )}
-      {gs.subreddit && (
+        ) : (
+          <div
+            className="flex h-full items-end gap-1.5"
+            role="img"
+            aria-label="How everyone did today, by buoys used"
+          >
+            {bars.map((b) => (
+              <div
+                key={b.label}
+                className="flex h-full flex-1 flex-col items-center justify-end gap-0.5"
+              >
+                <span className="font-mono text-[10px] text-muted">
+                  {b.count || ''}
+                </span>
+                <div
+                  className="w-full rounded-t-[4px]"
+                  style={{
+                    height: `${Math.max(6, (60 * b.count) / max)}%`,
+                    background: b.mine ? '#ffb547' : 'rgba(157,179,191,0.35)',
+                  }}
+                />
+                <span
+                  className={`font-mono text-[11px] leading-none ${b.mine ? 'text-amber' : 'text-muted'}`}
+                >
+                  {b.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
         <button
-          onClick={onJoin}
-          disabled={gs.joined || joining}
-          className="mt-2 h-10 w-full rounded-xl border border-amber/60 text-[14px] font-semibold text-amber disabled:border-white/10 disabled:text-muted"
+          onClick={onShare}
+          disabled={gs.shared || sharing}
+          aria-describedby="share-note"
+          className="h-10 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
         >
-          {gs.joined
-            ? `Joined r/${gs.subreddit} · tomorrow's boat lands in your feed`
-            : joining
-              ? 'Joining…'
-              : `Join r/${gs.subreddit} for tomorrow's boat`}
+          {gs.shared
+            ? 'Result commented'
+            : sharing
+              ? 'Commenting…'
+              : 'Comment my result'}
         </button>
-      )}
-      <p className="mt-2 text-center text-[12px] text-muted">
-        Next boat goes dark in{' '}
-        <span className="font-mono text-text">{countdown}</span>
+        <button
+          onClick={onToggleHeat}
+          aria-pressed={showHeat}
+          className="h-10 rounded-xl border border-white/20 text-[14px] font-semibold"
+        >
+          {showHeat ? 'Hide the crowd' : "Everyone's buoys"}
+        </button>
+      </div>
+      <p
+        id="share-note"
+        className="mt-1 line-clamp-2 text-center text-[11px] leading-snug text-muted"
+      >
+        {gs.shared
+          ? `Posted as ${who}, under the pinned results comment.`
+          : `Comments “${symbols}” as ${who}, as a reply to the pinned results`}
+      </p>
+
+      <div className="mt-1.5 flex gap-2">
+        {gs.subreddit && (
+          <button
+            onClick={onJoin}
+            disabled={gs.joined || joining}
+            className="h-9 flex-1 truncate rounded-xl border border-amber/60 px-2 text-[13px] font-semibold text-amber disabled:border-white/10 disabled:text-muted"
+          >
+            {gs.joined
+              ? `Joined r/${gs.subreddit}`
+              : joining
+                ? 'Joining…'
+                : `Join r/${gs.subreddit}`}
+          </button>
+        )}
+        {gs.streak.current > 0 && (
+          <button
+            onClick={onFlair}
+            disabled={gs.flair || flairing}
+            className="h-9 flex-1 truncate rounded-xl border border-white/20 px-2 text-[13px] font-semibold disabled:text-muted"
+          >
+            {gs.flair
+              ? `Flair: streak ${gs.streak.current}`
+              : flairing
+                ? 'Setting flair…'
+                : `Streak flair 🔊 ${gs.streak.current}`}
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 truncate text-center text-[12px] text-muted">
+        Next boat in <span className="font-mono text-text">{countdown}</span> ·{' '}
+        {gs.tomorrow.regionName},{' '}
+        {SEA_STATE_NAMES[gs.tomorrow.seaState].toLowerCase()} sea
       </p>
     </section>
   );
@@ -349,6 +420,8 @@ export const App = () => {
   const [pending, setPending] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [flairing, setFlairing] = useState(false);
+  const [muted, setMutedState] = useState(isMuted);
   const [notice, setNotice] = useState<string | null>(null);
   // First visit: no rules sheet up front. A short hint on the chart teaches by doing, for the first two buoys.
   const [help, setHelp] = useState<'intro' | 'help' | null>(null);
@@ -373,6 +446,14 @@ export const App = () => {
   };
 
   const playing = gs?.status === 'playing';
+
+  const readySent = useRef(false);
+  useEffect(() => {
+    if (gs && !readySent.current) {
+      readySent.current = true;
+      journeys.ready();
+    }
+  }, [gs]);
 
   const { lit, ruledOut } = useMemo(() => {
     if (!gs || gs.status !== 'playing')
@@ -407,6 +488,7 @@ export const App = () => {
 
   const onSelect = (cell: number) => {
     if (!playing || pending) return;
+    primeAudio();
     if (!isSea(gs.region.mask, cell)) {
       setNotice('Buoys only float on open water.');
       setSelected(null);
@@ -431,6 +513,9 @@ export const App = () => {
       return;
     }
     setPending(true);
+    if (gs.drops.length === 0) journeys.start();
+    playSplash();
+    buzz(12);
     const r = await dropAt(selected);
     setPending(false);
     if (isError(r)) {
@@ -441,6 +526,16 @@ export const App = () => {
     setSelected(null);
     setNotice(null);
     setGs(r);
+    const heard = r.drops.at(-1);
+    if (heard) playReading(heard.band);
+    journeys.buoy(r.drops.length, r.maxDrops);
+    if (r.status !== 'playing')
+      journeys.end(
+        r.status === 'won',
+        r.status === 'won' ? r.maxDrops + 1 - r.drops.length : 0
+      );
+    if (r.status === 'won') buzz([40, 60, 40, 60, 120]);
+    if (r.status === 'lost') window.setTimeout(playLost, 900);
     if (coach && (r.drops.length >= 2 || r.status !== 'playing')) {
       markIntroSeen();
       setCoach(false);
@@ -451,8 +546,35 @@ export const App = () => {
     setSharing(true);
     const r = await shareResult();
     setSharing(false);
-    if (isError(r)) setNotice(r.message);
-    else setGs(r);
+    if (isError(r)) {
+      if (r.code === 'login') askLogin();
+      else toast(r.message);
+    } else {
+      setGs(r);
+      journeys.action('comment');
+      toast('Result commented');
+    }
+  };
+
+  const onFlair = async () => {
+    setFlairing(true);
+    const r = await wearFlair();
+    setFlairing(false);
+    if (isError(r)) {
+      if (r.code === 'login') askLogin();
+      else toast(r.message);
+    } else {
+      setGs(r);
+      journeys.action('flair');
+      toast('Streak flair set');
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+    if (!next) primeAudio();
   };
 
   const onJoin = async () => {
@@ -464,6 +586,7 @@ export const App = () => {
       else toast(r.message);
     } else {
       setGs(r);
+      journeys.action('join');
       toast(`Joined r/${r.subreddit}`);
     }
   };
@@ -503,106 +626,125 @@ export const App = () => {
             {gs.region.where}
           </div>
         </div>
-        <button
-          onClick={() => setHelp('help')}
-          aria-label="How to play"
-          className="mt-1 h-9 w-9 shrink-0 rounded-full border border-white/20 text-[15px] font-semibold text-muted"
-        >
-          ?
-        </button>
+        <div className="mt-1 flex shrink-0 gap-2">
+          <button
+            onClick={toggleMute}
+            aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+            aria-pressed={!muted}
+            className="h-9 w-9 rounded-full border border-white/20 text-[15px] text-muted"
+          >
+            <span aria-hidden>{muted ? '🔇' : '🔊'}</span>
+          </button>
+          <button
+            onClick={() => setHelp('help')}
+            aria-label="How to play"
+            className="h-9 w-9 rounded-full border border-white/20 text-[15px] font-semibold text-muted"
+          >
+            ?
+          </button>
+        </div>
       </header>
 
-      <main className="relative min-h-0 flex-1 px-3 py-2">
-        {coach && playing && (
-          <p
-            aria-live="polite"
-            className="pointer-events-none absolute inset-x-6 bottom-4 z-10 rounded-xl border border-amber/40 bg-ink/90 px-3 py-2 text-center text-[13px] leading-snug text-text shadow-lg"
-          >
-            {gs.drops.length === 0 ? (
-              <>
-                The boat is somewhere in the <b>lit blue water</b>. Tap a
-                square, then drop a sonar buoy.
-              </>
-            ) : (
-              <>
-                The ring is how far your buoy heard the engine. Squares that no
-                longer fit are hatched out.{' '}
-                <b className="text-amber">Land blocks sound.</b>
-              </>
-            )}
-          </p>
-        )}
-        <Chart
-          label={`Chart of ${gs.region.name}. Arrow keys move the marker, Enter drops a buoy.`}
-          mask={gs.region.mask}
-          coast={gs.region.coast}
-          clue={gs.clue}
-          drops={gs.drops}
-          lit={lit}
-          ruledOut={ruledOut}
-          selected={selected}
-          ship={gs.ship}
-          found={gs.status === 'won'}
-          heat={showHeat ? gs.community.heat : null}
-          interactive={playing && !pending}
-          onSelect={onSelect}
-          onConfirm={() => void onConfirm()}
-        />
-      </main>
-
-      {playing ? (
-        <footer
-          className="border-t border-white/10 bg-panel px-4 pb-4 pt-3"
-          aria-live="polite"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex min-h-[2.4em] min-w-0 items-center gap-2 text-[16px] font-semibold">
-              <Dot color={status.color} />
-              <span className="line-clamp-2 leading-tight">{status.title}</span>
+      <div className="flex min-h-0 flex-1 flex-col landscape:md:flex-row">
+        <main className="relative min-h-0 flex-1 px-3 py-2">
+          {coach && playing && (
+            <p
+              aria-live="polite"
+              className="pointer-events-none absolute inset-x-6 bottom-4 z-10 rounded-xl border border-amber/40 bg-ink/90 px-3 py-2 text-center text-[13px] leading-snug text-text shadow-lg"
+            >
+              {gs.drops.length === 0 ? (
+                <>
+                  The boat is somewhere in the <b>lit blue water</b>. Tap a
+                  square, then drop a sonar buoy.
+                </>
+              ) : (
+                <>
+                  The ring is how far your buoy heard the engine. Squares that
+                  no longer fit are hatched out.{' '}
+                  <b className="text-amber">Land blocks sound.</b>
+                </>
+              )}
             </p>
-            <BuoyTally drops={gs.drops} max={gs.maxDrops} />
-          </div>
-          <p
-            className={`mt-0.5 min-h-[2.5em] text-[14px] leading-snug ${notice ? 'text-amber' : 'text-muted'}`}
-          >
-            {notice ?? status.detail}
-          </p>
-          {!gs.loggedIn ? (
-            <button
-              onClick={askLogin}
-              className="mt-2 h-12 w-full rounded-xl bg-amber text-[16px] font-semibold text-ink"
-            >
-              Log in to drop buoys
-            </button>
-          ) : (
-            <button
-              onClick={() => void onConfirm()}
-              disabled={selected === null || pending}
-              className={`mt-2 h-12 w-full rounded-xl text-[16px] font-semibold transition-colors ${
-                selected === null
-                  ? 'border border-dashed border-white/25 bg-transparent text-muted'
-                  : 'bg-amber text-ink'
-              }`}
-            >
-              {pending
-                ? 'Listening…'
-                : selected === null
-                  ? `Tap the water to place buoy ${gs.drops.length + 1}`
-                  : `Drop buoy ${gs.drops.length + 1} at ${cellLabel(selected)}`}
-            </button>
           )}
-        </footer>
-      ) : (
-        <Result
-          gs={gs}
-          showHeat={showHeat}
-          onToggleHeat={() => setShowHeat((v) => !v)}
-          onShare={() => void onShare()}
-          sharing={sharing}
-          onJoin={() => void onJoin()}
-          joining={joining}
-        />
-      )}
+          <Chart
+            label={`Chart of ${gs.region.name}. Arrow keys move the marker, Enter drops a buoy.`}
+            mask={gs.region.mask}
+            coast={gs.region.coast}
+            clue={gs.clue}
+            drops={gs.drops}
+            lit={lit}
+            ruledOut={ruledOut}
+            selected={selected}
+            ship={gs.ship}
+            found={gs.status === 'won'}
+            heat={showHeat ? gs.community.heat : null}
+            interactive={playing && !pending}
+            onSelect={onSelect}
+            onConfirm={() => void onConfirm()}
+          />
+        </main>
+
+        {playing ? (
+          <footer
+            className="border-t border-white/10 bg-panel px-4 pb-4 pt-3 landscape:md:flex landscape:md:w-[24rem] landscape:md:shrink-0 landscape:md:flex-col landscape:md:justify-center landscape:md:border-l landscape:md:border-t-0"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex min-h-[2.4em] min-w-0 items-center gap-2 text-[16px] font-semibold">
+                <Dot color={status.color} />
+                <span className="line-clamp-2 leading-tight">
+                  {status.title}
+                </span>
+              </p>
+              <BuoyTally drops={gs.drops} max={gs.maxDrops} />
+            </div>
+            <p
+              className={`mt-0.5 min-h-[2.5em] text-[14px] leading-snug ${notice ? 'text-amber' : 'text-muted'}`}
+            >
+              {notice ?? status.detail}
+            </p>
+            {!gs.loggedIn ? (
+              <button
+                onClick={askLogin}
+                className="mt-2 h-12 w-full rounded-xl bg-amber text-[16px] font-semibold text-ink"
+              >
+                Log in to drop buoys
+              </button>
+            ) : (
+              <button
+                onClick={() => void onConfirm()}
+                disabled={selected === null || pending}
+                className={`mt-2 h-12 w-full rounded-xl text-[16px] font-semibold transition-colors ${
+                  selected === null
+                    ? 'border border-dashed border-white/25 bg-transparent text-muted'
+                    : 'bg-amber text-ink'
+                }`}
+              >
+                {pending
+                  ? 'Listening…'
+                  : selected === null
+                    ? `Tap the water to place buoy ${gs.drops.length + 1}`
+                    : `Drop buoy ${gs.drops.length + 1} at ${cellLabel(selected)}`}
+              </button>
+            )}
+          </footer>
+        ) : (
+          <Result
+            gs={gs}
+            showHeat={showHeat}
+            onToggleHeat={() => {
+              if (!showHeat) journeys.action('heatmap');
+              setShowHeat((v) => !v);
+            }}
+            onShare={() => void onShare()}
+            sharing={sharing}
+            onFlair={() => void onFlair()}
+            flairing={flairing}
+            onJoin={() => void onJoin()}
+            joining={joining}
+          />
+        )}
+      </div>
 
       {help && (
         <Help
