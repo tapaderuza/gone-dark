@@ -7,6 +7,7 @@ import {
   getSummary,
   joinSubreddit,
   shareResult,
+  wearStreakFlair,
 } from '../core/game';
 
 export const api = new Hono();
@@ -60,6 +61,15 @@ api.post('/join', async (c) => {
 api.post('/share', async (c) => {
   try {
     const result = await shareResult(await dayForPost());
+    return c.json(result, statusFor(result));
+  } catch (error) {
+    return c.json(fail(error), 500);
+  }
+});
+
+api.post('/flair', async (c) => {
+  try {
+    const result = await wearStreakFlair(await dayForPost());
     return c.json(result, statusFor(result));
   } catch (error) {
     return c.json(fail(error), 500);

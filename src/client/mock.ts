@@ -15,6 +15,7 @@ import {
   reachable,
   regionForDay,
   rng,
+  seaStateForDay,
   type Drop,
 } from '../shared/engine';
 
@@ -29,6 +30,7 @@ type Play = {
   status: Status;
   shared: boolean;
   joined?: boolean;
+  flair?: boolean;
 };
 
 const read = (): Play => {
@@ -115,6 +117,7 @@ const state = (play: Play): GameState => {
       heat: finished ? crowd.heat : null,
     },
     shared: play.shared,
+    flair: play.flair ?? false,
     subreddit: 'GoneDarkDaily',
     joined: play.joined ?? false,
     leaderboard: finished
@@ -132,6 +135,10 @@ const state = (play: Play): GameState => {
         }
       : null,
     nextAt: new Date(EPOCH_UTC + (day + 1) * 86400000 + 120000).toISOString(),
+    tomorrow: {
+      regionName: regionForDay(regions, day + 1).name,
+      seaState: seaStateForDay(day + 1),
+    },
   };
 };
 
@@ -178,6 +185,13 @@ export const mockJoin = async (): Promise<GameState> => {
 export const mockShare = async (): Promise<GameState> => {
   const play = read();
   play.shared = true;
+  write(play);
+  return state(play);
+};
+
+export const mockFlair = async (): Promise<GameState> => {
+  const play = read();
+  play.flair = true;
   write(play);
   return state(play);
 };

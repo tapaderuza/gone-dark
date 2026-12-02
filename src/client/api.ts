@@ -47,6 +47,11 @@ export const shareResult = async (): Promise<GameState | ApiError> =>
     ? (await import('./mock')).mockShare()
     : send<GameState>('/api/share', post());
 
+export const wearFlair = async (): Promise<GameState | ApiError> =>
+  LOCAL
+    ? (await import('./mock')).mockFlair()
+    : send<GameState>('/api/flair', post());
+
 export const joinSubreddit = async (): Promise<GameState | ApiError> =>
   LOCAL
     ? (await import('./mock')).mockJoin()
