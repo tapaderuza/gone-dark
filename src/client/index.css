@@ -87,9 +87,50 @@ button:focus-visible {
   animation: pulse 1.8s ease-in-out infinite;
 }
 
+@keyframes ping {
+  from {
+    transform: scale(0.08);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ping 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 1;
+}
+
+.burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ping 1.4s ease-out 3 both;
+}
+
+.fade-in {
+  animation: fade-in 0.7s ease-out 0.35s both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sonar,
-  .pulse {
+  .pulse,
+  .ping,
+  .burst,
+  .fade-in {
     animation: none;
   }
 }

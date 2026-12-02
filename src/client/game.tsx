@@ -1,11 +1,12 @@
 import './index.css';
 
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GameState } from '../shared/api';
 import {
   BAND_LIMITS,
   BAND_NAMES,
+  BAND_SYMBOLS,
   SEA_STATE_NAMES,
   bandRangeKm,
   candidates,
@@ -22,8 +23,19 @@ import {
   loadState,
   shareResult,
   toast,
+  wearFlair,
 } from './api';
 import { BAND_COLORS, Chart, cellLabel } from './chart';
+import { journeys } from './journeys';
+import {
+  buzz,
+  isMuted,
+  playLost,
+  playReading,
+  playSplash,
+  primeAudio,
+  setMuted,
+} from './sound';
 
 const INTRO_KEY = 'gd:intro-seen';
 const introSeen = (): boolean => {
@@ -198,6 +210,8 @@ const Result = ({
   onToggleHeat,
   onShare,
   sharing,
+  onFlair,
+  flairing,
   onJoin,
   joining,
 }: {
@@ -206,6 +220,8 @@ const Result = ({
   onToggleHeat: () => void;
   onShare: () => void;
   sharing: boolean;
+  onFlair: () => void;
+  flairing: boolean;
   onJoin: () => void;
   joining: boolean;
 }) => {
@@ -227,6 +243,8 @@ const Result = ({
     won && finished > 1 ? Math.round((100 * needMore) / finished) : null;
   const countdown = useCountdown(gs.nextAt);
   const ship = gs.ship === null ? '' : cellLabel(gs.ship);
+  const symbols = gs.drops.map((d) => BAND_SYMBOLS[d.band]).join(' ');
+  const who = gs.username ? `u/${gs.username}` : 'you';
 
   return (
     <section
@@ -282,13 +300,14 @@ const Result = ({
         <button
           onClick={onShare}
           disabled={gs.shared || sharing}
+          aria-describedby="share-note"
           className="h-11 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
         >
           {gs.shared
-            ? 'Posted to the pinned results'
+            ? 'Result commented'
             : sharing
-              ? 'Posting…'
-              : 'Post my result'}
+              ? 'Commenting…'
+              : 'Comment my result'}
         </button>
         <button
           onClick={onToggleHeat}
@@ -316,10 +335,23 @@ const Result = ({
           </ol>
         </div>
       )}
-      {gs.streak.current > 0 && !gs.shared && (
-        <p className="mt-1.5 text-center text-[11px] text-muted">
-          Posting also shows your streak as flair in r/{gs.subreddit}.
-        </p>
+      <p id="share-note" className="mt-1.5 text-center text-[11px] text-muted">
+        {gs.shared
+          ? `Your line is under the pinned results comment, posted as ${who}.`
+          : `Replies to the pinned results comment as ${who}: ${symbols}`}
+      </p>
+      {gs.streak.current > 0 && (
+        <button
+          onClick={onFlair}
+          disabled={gs.flair || flairing}
+          className="mt-1 w-full text-center text-[12px] font-semibold text-amber underline-offset-2 hover:underline disabled:text-muted disabled:no-underline"
+        >
+          {gs.flair
+            ? `Flair set: 🔊 Sonar streak ${gs.streak.current}`
+            : flairing
+              ? 'Setting flair…'
+              : `Wear your ${gs.streak.current}-day streak as flair in r/${gs.subreddit}`}
+        </button>
       )}
       {gs.subreddit && (
         <button
@@ -337,6 +369,9 @@ const Result = ({
       <p className="mt-2 text-center text-[12px] text-muted">
         Next boat goes dark in{' '}
         <span className="font-mono text-text">{countdown}</span>
+        <br />
+        Tomorrow: {gs.tomorrow.regionName},{' '}
+        {SEA_STATE_NAMES[gs.tomorrow.seaState].toLowerCase()} sea
       </p>
     </section>
   );
@@ -349,6 +384,8 @@ export const App = () => {
   const [pending, setPending] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [flairing, setFlairing] = useState(false);
+  const [muted, setMutedState] = useState(isMuted);
   const [notice, setNotice] = useState<string | null>(null);
   // First visit: no rules sheet up front. A short hint on the chart teaches by doing, for the first two buoys.
   const [help, setHelp] = useState<'intro' | 'help' | null>(null);
@@ -373,6 +410,14 @@ export const App = () => {
   };
 
   const playing = gs?.status === 'playing';
+
+  const readySent = useRef(false);
+  useEffect(() => {
+    if (gs && !readySent.current) {
+      readySent.current = true;
+      journeys.ready();
+    }
+  }, [gs]);
 
   const { lit, ruledOut } = useMemo(() => {
     if (!gs || gs.status !== 'playing')
@@ -407,6 +452,7 @@ export const App = () => {
 
   const onSelect = (cell: number) => {
     if (!playing || pending) return;
+    primeAudio();
     if (!isSea(gs.region.mask, cell)) {
       setNotice('Buoys only float on open water.');
       setSelected(null);
@@ -431,6 +477,9 @@ export const App = () => {
       return;
     }
     setPending(true);
+    if (gs.drops.length === 0) journeys.start();
+    playSplash();
+    buzz(12);
     const r = await dropAt(selected);
     setPending(false);
     if (isError(r)) {
@@ -441,6 +490,16 @@ export const App = () => {
     setSelected(null);
     setNotice(null);
     setGs(r);
+    const heard = r.drops.at(-1);
+    if (heard) playReading(heard.band);
+    journeys.buoy(r.drops.length, r.maxDrops);
+    if (r.status !== 'playing')
+      journeys.end(
+        r.status === 'won',
+        r.status === 'won' ? r.maxDrops + 1 - r.drops.length : 0
+      );
+    if (r.status === 'won') buzz([40, 60, 40, 60, 120]);
+    if (r.status === 'lost') window.setTimeout(playLost, 900);
     if (coach && (r.drops.length >= 2 || r.status !== 'playing')) {
       markIntroSeen();
       setCoach(false);
@@ -451,8 +510,35 @@ export const App = () => {
     setSharing(true);
     const r = await shareResult();
     setSharing(false);
-    if (isError(r)) setNotice(r.message);
-    else setGs(r);
+    if (isError(r)) {
+      if (r.code === 'login') askLogin();
+      else toast(r.message);
+    } else {
+      setGs(r);
+      journeys.action('comment');
+      toast('Result commented');
+    }
+  };
+
+  const onFlair = async () => {
+    setFlairing(true);
+    const r = await wearFlair();
+    setFlairing(false);
+    if (isError(r)) {
+      if (r.code === 'login') askLogin();
+      else toast(r.message);
+    } else {
+      setGs(r);
+      journeys.action('flair');
+      toast('Streak flair set');
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+    if (!next) primeAudio();
   };
 
   const onJoin = async () => {
@@ -464,6 +550,7 @@ export const App = () => {
       else toast(r.message);
     } else {
       setGs(r);
+      journeys.action('join');
       toast(`Joined r/${r.subreddit}`);
     }
   };
@@ -503,13 +590,23 @@ export const App = () => {
             {gs.region.where}
           </div>
         </div>
-        <button
-          onClick={() => setHelp('help')}
-          aria-label="How to play"
-          className="mt-1 h-9 w-9 shrink-0 rounded-full border border-white/20 text-[15px] font-semibold text-muted"
-        >
-          ?
-        </button>
+        <div className="mt-1 flex shrink-0 gap-2">
+          <button
+            onClick={toggleMute}
+            aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+            aria-pressed={!muted}
+            className="h-9 w-9 rounded-full border border-white/20 text-[15px] text-muted"
+          >
+            <span aria-hidden>{muted ? '🔇' : '🔊'}</span>
+          </button>
+          <button
+            onClick={() => setHelp('help')}
+            aria-label="How to play"
+            className="h-9 w-9 rounded-full border border-white/20 text-[15px] font-semibold text-muted"
+          >
+            ?
+          </button>
+        </div>
       </header>
 
       <main className="relative min-h-0 flex-1 px-3 py-2">
@@ -596,9 +693,14 @@ export const App = () => {
         <Result
           gs={gs}
           showHeat={showHeat}
-          onToggleHeat={() => setShowHeat((v) => !v)}
+          onToggleHeat={() => {
+            if (!showHeat) journeys.action('heatmap');
+            setShowHeat((v) => !v);
+          }}
           onShare={() => void onShare()}
           sharing={sharing}
+          onFlair={() => void onFlair()}
+          flairing={flairing}
           onJoin={() => void onJoin()}
           joining={joining}
         />
