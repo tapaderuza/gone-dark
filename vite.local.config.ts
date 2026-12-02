@@ -17,4 +17,15 @@ export default defineConfig({
     },
   },
   server: { port: 5199, strictPort: true },
+  // `vite build --config vite.local.config.ts` makes a static copy for screenshots and demos.
+  build: {
+    rollupOptions: {
+      input: {
+        game: fileURLToPath(new URL('./src/client/game.html', import.meta.url)),
+        splash: fileURLToPath(
+          new URL('./src/client/splash.html', import.meta.url)
+        ),
+      },
+    },
+  },
 });

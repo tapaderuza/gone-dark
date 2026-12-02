@@ -33,3 +33,13 @@ jobs:
             run: npm run test:unit
           - name: Build
             run: npm run build
+      - name: Build browser preview (local mock)
+        run: npx vite build --config vite.local.config.ts --outDir "$GITHUB_WORKSPACE/preview" --emptyOutDir --base ./
+      - name: Upload browser preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: |
+            preview
+            package-lock.json
+          retention-days: 3
