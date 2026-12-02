@@ -369,7 +369,7 @@ const Result = ({
       </div>
       <p
         id="share-note"
-        className="mt-1 truncate text-center text-[11px] text-muted"
+        className="mt-1 line-clamp-2 text-center text-[11px] leading-snug text-muted"
       >
         {gs.shared
           ? `Posted as ${who}, under the pinned results comment.`

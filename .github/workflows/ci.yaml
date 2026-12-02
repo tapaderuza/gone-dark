@@ -3,12 +3,12 @@ name: CI
 
 on:
   push:
-    branches: ['main', 'polish']
+    branches: ['main']
   pull_request:
     branches: ['main']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -33,16 +33,3 @@ jobs:
             run: npm run test:unit
           - name: Build
             run: npm run build
-      - name: Build browser preview (local mock)
-        run: npx vite build --config vite.local.config.ts --outDir "$GITHUB_WORKSPACE/preview" --emptyOutDir --base ./
-      - name: Publish preview to the ci-preview branch
-        if: github.ref == 'refs/heads/polish'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp package-lock.json preview/
-          cd preview
-          git init -q -b ci-preview
-          git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "preview ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-preview
