@@ -225,6 +225,7 @@ const Result = ({
   onJoin: () => void;
   joining: boolean;
 }) => {
+  const [tab, setTab] = useState<'today' | 'week'>('today');
   const won = gs.status === 'won';
   const n = gs.drops.length;
   const c = gs.community;
@@ -245,15 +246,19 @@ const Result = ({
   const ship = gs.ship === null ? '' : cellLabel(gs.ship);
   const symbols = gs.drops.map((d) => BAND_SYMBOLS[d.band]).join(' ');
   const who = gs.username ? `u/${gs.username}` : 'you';
+  const board = gs.leaderboard;
+  const myRank = board
+    ? board.top.findIndex((r) => r.name === gs.username) + 1
+    : 0;
 
   return (
     <section
-      className="border-t border-white/10 bg-panel px-4 pb-4 pt-3"
+      className="border-t border-white/10 bg-panel px-4 pb-3 pt-2.5"
       aria-live="polite"
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2
-          className={`text-[22px] font-bold uppercase tracking-[0.12em] ${won ? 'text-text' : 'text-loud'}`}
+          className={`text-[20px] font-bold uppercase tracking-[0.12em] ${won ? 'text-text' : 'text-loud'}`}
         >
           {won ? 'Contact' : 'Lost contact'}
         </h2>
@@ -261,47 +266,92 @@ const Result = ({
           Streak {gs.streak.current} · best {gs.streak.best}
         </span>
       </div>
-      <p className="text-[14px] leading-snug text-muted">
+      <p className="text-[13px] leading-snug text-muted">
         {won
           ? `Found at ${ship} with ${n} buoy${n > 1 ? 's' : ''}.`
           : `It was drifting at ${ship}.`}{' '}
         The expert needed {gs.par}.
         {pct !== null && ` ${pct}% of searchers needed more.`}
       </p>
-      <div
-        className="mt-3 flex h-16 items-end gap-1.5"
-        role="img"
-        aria-label="How everyone did today, by buoys used"
-      >
-        {bars.map((b) => (
-          <div
-            key={b.label}
-            className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+
+      <div className="mt-2 flex gap-1 text-[12px] font-semibold" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'today'}
+          onClick={() => setTab('today')}
+          className={`rounded-full px-3 py-1 ${tab === 'today' ? 'bg-white/15 text-text' : 'text-muted'}`}
+        >
+          Today · {c.players.toLocaleString('en-US')} searched
+        </button>
+        {board && (
+          <button
+            role="tab"
+            aria-selected={tab === 'week'}
+            onClick={() => setTab('week')}
+            className={`rounded-full px-3 py-1 ${tab === 'week' ? 'bg-white/15 text-text' : 'text-muted'}`}
           >
-            <span className="font-mono text-[10px] text-muted">
-              {b.count || ''}
-            </span>
-            <div
-              className="w-full rounded-t-[4px]"
-              style={{
-                height: `${Math.max(5, (70 * b.count) / max)}%`,
-                background: b.mine ? '#ffb547' : 'rgba(157,179,191,0.35)',
-              }}
-            />
-            <span
-              className={`font-mono text-[11px] ${b.mine ? 'text-amber' : 'text-muted'}`}
-            >
-              {b.label}
-            </span>
-          </div>
-        ))}
+            This week{myRank ? ` · you #${myRank}` : ''}
+          </button>
+        )}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-1 h-[4.5rem]" role="tabpanel">
+        {tab === 'week' && board ? (
+          <ol className="grid h-full grid-cols-1 content-start gap-y-0.5 overflow-hidden text-[13px]">
+            {board.top.slice(0, 3).map((r, i) => (
+              <li key={r.name} className="flex justify-between">
+                <span
+                  className={`truncate ${r.name === gs.username ? 'text-amber' : ''}`}
+                >
+                  {i + 1}. u/{r.name}
+                </span>
+                <span className="font-mono text-muted">{r.points}</span>
+              </li>
+            ))}
+            {!myRank && (
+              <li className="flex justify-between text-amber">
+                <span>you</span>
+                <span className="font-mono">{board.mine}</span>
+              </li>
+            )}
+          </ol>
+        ) : (
+          <div
+            className="flex h-full items-end gap-1.5"
+            role="img"
+            aria-label="How everyone did today, by buoys used"
+          >
+            {bars.map((b) => (
+              <div
+                key={b.label}
+                className="flex h-full flex-1 flex-col items-center justify-end gap-0.5"
+              >
+                <span className="font-mono text-[10px] text-muted">
+                  {b.count || ''}
+                </span>
+                <div
+                  className="w-full rounded-t-[4px]"
+                  style={{
+                    height: `${Math.max(6, (60 * b.count) / max)}%`,
+                    background: b.mine ? '#ffb547' : 'rgba(157,179,191,0.35)',
+                  }}
+                />
+                <span
+                  className={`font-mono text-[11px] leading-none ${b.mine ? 'text-amber' : 'text-muted'}`}
+                >
+                  {b.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
         <button
           onClick={onShare}
           disabled={gs.shared || sharing}
           aria-describedby="share-note"
-          className="h-11 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
+          className="h-10 rounded-xl bg-amber text-[14px] font-semibold text-ink disabled:bg-white/10 disabled:text-muted"
         >
           {gs.shared
             ? 'Result commented'
@@ -312,65 +362,51 @@ const Result = ({
         <button
           onClick={onToggleHeat}
           aria-pressed={showHeat}
-          className="h-11 rounded-xl border border-white/20 text-[14px] font-semibold"
+          className="h-10 rounded-xl border border-white/20 text-[14px] font-semibold"
         >
           {showHeat ? 'Hide the crowd' : "Everyone's buoys"}
         </button>
       </div>
-      {gs.leaderboard && gs.leaderboard.top.length > 0 && (
-        <div className="mt-3 rounded-xl border border-white/10 px-3 py-2">
-          <div className="label flex justify-between">
-            <span>This week in r/{gs.subreddit}</span>
-            <span>you: {gs.leaderboard.mine} pts</span>
-          </div>
-          <ol className="mt-1 space-y-0.5 text-[13px]">
-            {gs.leaderboard.top.map((r, i) => (
-              <li key={r.name} className="flex justify-between">
-                <span className={r.name === gs.username ? 'text-amber' : ''}>
-                  {i + 1}. u/{r.name}
-                </span>
-                <span className="font-mono text-muted">{r.points}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-      <p id="share-note" className="mt-1.5 text-center text-[11px] text-muted">
+      <p
+        id="share-note"
+        className="mt-1 truncate text-center text-[11px] text-muted"
+      >
         {gs.shared
-          ? `Your line is under the pinned results comment, posted as ${who}.`
-          : `Replies to the pinned results comment as ${who}: ${symbols}`}
+          ? `Posted as ${who}, under the pinned results comment.`
+          : `Replies as ${who} under the pinned results comment: ${symbols}`}
       </p>
-      {gs.streak.current > 0 && (
-        <button
-          onClick={onFlair}
-          disabled={gs.flair || flairing}
-          className="mt-1 w-full text-center text-[12px] font-semibold text-amber underline-offset-2 hover:underline disabled:text-muted disabled:no-underline"
-        >
-          {gs.flair
-            ? `Flair set: 🔊 Sonar streak ${gs.streak.current}`
-            : flairing
-              ? 'Setting flair…'
-              : `Wear your ${gs.streak.current}-day streak as flair in r/${gs.subreddit}`}
-        </button>
-      )}
-      {gs.subreddit && (
-        <button
-          onClick={onJoin}
-          disabled={gs.joined || joining}
-          className="mt-2 h-10 w-full rounded-xl border border-amber/60 text-[14px] font-semibold text-amber disabled:border-white/10 disabled:text-muted"
-        >
-          {gs.joined
-            ? `Joined r/${gs.subreddit} · tomorrow's boat lands in your feed`
-            : joining
-              ? 'Joining…'
-              : `Join r/${gs.subreddit} for tomorrow's boat`}
-        </button>
-      )}
-      <p className="mt-2 text-center text-[12px] text-muted">
-        Next boat goes dark in{' '}
-        <span className="font-mono text-text">{countdown}</span>
-        <br />
-        Tomorrow: {gs.tomorrow.regionName},{' '}
+
+      <div className="mt-1.5 flex gap-2">
+        {gs.subreddit && (
+          <button
+            onClick={onJoin}
+            disabled={gs.joined || joining}
+            className="h-9 flex-1 truncate rounded-xl border border-amber/60 px-2 text-[13px] font-semibold text-amber disabled:border-white/10 disabled:text-muted"
+          >
+            {gs.joined
+              ? `Joined r/${gs.subreddit}`
+              : joining
+                ? 'Joining…'
+                : `Join r/${gs.subreddit}`}
+          </button>
+        )}
+        {gs.streak.current > 0 && (
+          <button
+            onClick={onFlair}
+            disabled={gs.flair || flairing}
+            className="h-9 flex-1 truncate rounded-xl border border-white/20 px-2 text-[13px] font-semibold disabled:text-muted"
+          >
+            {gs.flair
+              ? `Flair: streak ${gs.streak.current}`
+              : flairing
+                ? 'Setting flair…'
+                : `Streak flair 🔊 ${gs.streak.current}`}
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 truncate text-center text-[12px] text-muted">
+        Next boat in <span className="font-mono text-text">{countdown}</span> ·{' '}
+        {gs.tomorrow.regionName},{' '}
         {SEA_STATE_NAMES[gs.tomorrow.seaState].toLowerCase()} sea
       </p>
     </section>
