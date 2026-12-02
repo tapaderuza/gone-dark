@@ -404,6 +404,9 @@ const resultsThreadText = (day: number, regionName: string): string =>
     'Tell the others how you read the buoys, but keep the final square to yourself until tomorrow.',
   ].join('\n');
 
+const isPostId = (id: string): id is `t3_${string}` => id.startsWith('t3_');
+const isCommentId = (id: string): id is `t1_${string}` => id.startsWith('t1_');
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -414,16 +417,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const ensureResultsThread = async (
   postId: string,
   day: number
-): Promise<string> => {
+): Promise<`t1_${string}`> => {
+  if (!isPostId(postId)) throw new Error(`Not a post id: ${postId}`);
   for (let attempt = 0; attempt < 10; attempt++) {
     const existing = await redis.hGet(key.resultsThread, postId);
-    if (existing && existing !== 'pending') return existing;
-    if (!existing) {
+    if (existing && isCommentId(existing)) return existing;
+    if (!existing || (existing !== 'pending' && !isCommentId(existing))) {
+      if (existing) await redis.hDel(key.resultsThread, [postId]);
       const claimed = await redis.hSetNX(key.resultsThread, postId, 'pending');
       if (claimed) {
         try {
           const comment = await reddit.submitComment({
-            id: postId as `t3_${string}`,
+            id: postId,
             text: resultsThreadText(day, regionFor(day).name),
           });
           try {
@@ -434,8 +439,10 @@ export const ensureResultsThread = async (
               error
             );
           }
-          await redis.hSet(key.resultsThread, { [postId]: comment.id });
-          return comment.id;
+          const id: string = comment.id;
+          if (!isCommentId(id)) throw new Error(`Not a comment id: ${id}`);
+          await redis.hSet(key.resultsThread, { [postId]: id });
+          return id;
         } catch (error) {
           await redis.hDel(key.resultsThread, [postId]);
           throw error;
@@ -456,7 +463,7 @@ const replyWithResult = async (
   const parent = await ensureResultsThread(postId, day);
   try {
     await reddit.submitComment({
-      id: parent as `t1_${string}`,
+      id: parent,
       text,
       runAs: 'USER',
     });
@@ -467,7 +474,7 @@ const replyWithResult = async (
     if (stored === parent) await redis.hDel(key.resultsThread, [postId]);
     const fresh = await ensureResultsThread(postId, day);
     await reddit.submitComment({
-      id: fresh as `t1_${string}`,
+      id: fresh,
       text,
       runAs: 'USER',
     });
