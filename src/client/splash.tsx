@@ -66,6 +66,7 @@ export const Splash = () => {
           ? `${s.players.toLocaleString('en-US')} searching today`
           : 'Be the first to search today',
         s.streak ? `your streak: ${s.streak}` : '',
+        s.crewsHome ? `${s.crewsHome} crews brought home` : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -85,9 +86,9 @@ export const Splash = () => {
         </h1>
         <p className="mx-auto mt-2 max-w-[22rem] text-[15px] leading-snug text-muted">
           {s
-            ? `A boat lost its lights and radio near ${s.regionName}.`
+            ? `The ${s.boat} lost its lights and radio near ${s.regionName}, ${s.aboard}.`
             : 'A boat lost its lights and radio.'}{' '}
-          Find it with six sonar buoys.
+          Find the crew with six sonar buoys.
         </p>
       </div>
       <button

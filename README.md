@@ -1,6 +1,6 @@
 # Gone Dark
 
-A daily deduction game for Reddit. Every day a boat loses its lights and radio somewhere off a real coastline. Its engine still runs, and you get six sonar buoys to find it.
+A daily deduction game for Reddit. Every day a boat with people aboard loses its lights and radio somewhere off a real coastline. Its engine still runs, and you get six sonar buoys to find the crew and bring them home.
 
 Each buoy hears the boat's engine as **Loud**, **Clear**, **Faint** or **Silent**, depending on how far away it is. Land blocks sound, so a buoy behind an island hears nothing. When you drop a buoy right on top of the boat, you get **Contact**.
 
@@ -21,6 +21,10 @@ App page: [developers.reddit.com/apps/gone-dark-daily](https://developers.reddit
 
 A new boat goes dark every day at 00:02 UTC. Every puzzle can be solved in five buoys or fewer.
 
+## The crew
+
+Every day's boat has a name, a kind (fishing boats and leisure craft only), a skipper and two to five people aboard, sometimes a dog. The skipper's last radio call opens the search. When you find the boat its lights come back on and the crew heads home; if your buoys run out, a lifeboat finds them at first light. The crews are fictional and every story ends with everyone safe. The crew is chosen deterministically from the day (`src/shared/crew.ts`), so everyone in the subreddit searches for the same people.
+
 ## How a day works
 
 - At 00:02 UTC the app posts that day's search to the subreddit, as `Gone Dark #N · <place>`. Moderators can also post it from the subreddit menu.
@@ -36,7 +40,8 @@ A new boat goes dark every day at 00:02 UTC. Every puzzle can be solved in five 
 - Each post has one pinned **results comment** from the app. **Post my result** adds your spoiler-free line (`🔈 🔉 🔊 🎯`) as a reply to it, and only when you press it, so the comments stay a conversation instead of a wall of scores.
 - Streaks count the days in a row you find the boat. Posting your result also sets your streak as user flair in the subreddit.
 - A **weekly leaderboard** for the subreddit (Redis sorted set): each boat found scores 7 minus the buoys used.
-- Every night the app comments a **recap** of yesterday's search on yesterday's post: how many searched, how many found it, and where the expert's buoys went.
+- Every night the app comments a **recap** of yesterday's search on yesterday's post: how many searched, how many found it, where the expert's buoys went, **who reached the crew first**, and **how many crews the subreddit has brought home**.
+- The result card and the feed card show the same count of crews brought home, so every search adds to something the community shares.
 - A **Join** button subscribes you to the subreddit, so tomorrow's boat lands in your feed.
 
 ## Develop

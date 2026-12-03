@@ -2,6 +2,7 @@
 // `?day=N` picks a day, `?crowd=1` adds simulated searchers so the end screen has data.
 import regions from 'virtual:gd-regions';
 import type { GameState, Status, Summary } from '../shared/api';
+import { aboardText, crewForDay } from '../shared/crew';
 import {
   EPOCH_UTC,
   MAX_DROPS,
@@ -22,6 +23,7 @@ const params = new URLSearchParams(window.location.search);
 const day = Number(params.get('day')) || Math.max(1, dayNumber(new Date()));
 const region = regionForDay(regions, day);
 const puzzle = makePuzzle(region, day);
+const crew = crewForDay(region.id, day);
 const KEY = `gd-local:${day}`;
 
 type Play = {
@@ -132,6 +134,9 @@ const state = (play: Play): GameState => {
         }
       : null,
     nextAt: new Date(EPOCH_UTC + (day + 1) * 86400000 + 120000).toISOString(),
+    crew,
+    firstFinder: finished ? 'harbour_owl' : null,
+    crewsHome: Math.max(0, day - 2),
   };
 };
 
@@ -148,6 +153,9 @@ export const mockSummary = async (): Promise<Summary> => {
     players: crowd.players + (play.drops.length ? 1 : 0),
     status: play.drops.length ? play.status : null,
     streak: play.status === 'won' ? 1 : 0,
+    boat: crew.boat,
+    aboard: aboardText(crew),
+    crewsHome: Math.max(0, day - 2),
   };
 };
 
