@@ -38,7 +38,7 @@ Every day's boat has a name, a kind (fishing boats and leisure craft only), a sk
 - Once you finish, you can see **everyone's buoys** on the chart: a heatmap of how the subreddit searched that day.
 - A histogram shows how many buoys people needed, and where you stand.
 - Each post has one pinned **results comment** from the app. **Post my result** adds your spoiler-free line (`🔈 🔉 🔊 🎯`) as a reply to it, and only when you press it, so the comments stay a conversation instead of a wall of scores.
-- Streaks count the days in a row you find the boat. Posting your result also sets your streak as user flair in the subreddit.
+- Streaks count the days in a row you find the boat. Posting your result also sets your user flair in the subreddit to how many crews you have brought home and your streak, e.g. `🛟 12 crews home · 🔊 streak 4 · best 9`.
 - A **weekly leaderboard** for the subreddit (Redis sorted set): each boat found scores 7 minus the buoys used.
 - Every night the app comments a **recap** of yesterday's search on yesterday's post: how many searched, how many found it, where the expert's buoys went, **who reached the crew first**, and **how many crews the subreddit has brought home**.
 - The result card and the feed card show the same count of crews brought home, so every search adds to something the community shares.

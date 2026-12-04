@@ -4,6 +4,7 @@ import {
   aboardText,
   crewForDay,
   dawnText,
+  ordinal,
   rescueText,
 } from '../src/shared/crew.ts';
 import { shareText } from '../src/shared/engine.ts';
@@ -106,4 +107,11 @@ test('recap without winners still ends with everyone safe', () => {
 test('recap without crew data is unchanged', () => {
   const t = recapText(9, 'The Hebrides', 'C4', 3, stats)!;
   assert.doesNotMatch(t, /Kittiwake|crews home/);
+});
+
+test('ordinals', () => {
+  assert.deepEqual(
+    [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111, 112].map(ordinal),
+    ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th', '112th']
+  );
 });

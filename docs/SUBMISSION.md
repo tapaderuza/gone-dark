@@ -30,7 +30,7 @@ On Reddit the search is something a community does together. The first person to
 - Land blocks sound, so a buoy behind an island hears Silent. That puts the straits and islands into the logic.
 - You get six buoys. Drop one right on the boat for Contact: its lights come back on and the crew heads home. Run out of buoys and a lifeboat finds them at first light, so nobody is ever lost.
 - When you finish, you see where the whole subreddit dropped its buoys as a heatmap. You also get a histogram of how many buoys people needed, your streak, the weekly leaderboard and the expert solver's count for the day.
-- Each post has one pinned results comment from the app. "Post my result" adds a spoiler-free reply (`🔈 🔉 🔊 🎯`) under it, only when you press it, and sets your streak as user flair. The rest of the comments stay free for talking about how people read the buoys.
+- Each post has one pinned results comment from the app. "Post my result" adds a spoiler-free reply (`🔈 🔉 🔊 🎯`) under it, only when you press it, and sets your flair to the crews you have brought home and your streak (`🛟 12 crews home · 🔊 streak 4 · best 9`). The rest of the comments stay free for talking about how people read the buoys.
 - Every night the app posts a recap on yesterday's post: how many searched, how many found the boat, where it was, who reached the crew first, and how many crews the subreddit has brought home so far.
 - A Join button subscribes you, so tomorrow's boat shows up in your feed.
 

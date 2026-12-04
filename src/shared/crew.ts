@@ -127,3 +127,11 @@ export const rescueText = (c: Crew): string =>
 /** The line shown when the buoys run out: someone else gets there, and nobody is lost. */
 export const dawnText = (c: Crew): string =>
   `A lifeboat reached the ${c.boat} at first light. All ${c.aboard} safe${c.dog ? ', and the dog' : ''}.`;
+
+/** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 112th... */
+export const ordinal = (n: number): string => {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  const unit = n % 10;
+  return `${n}${unit === 1 ? 'st' : unit === 2 ? 'nd' : unit === 3 ? 'rd' : 'th'}`;
+};

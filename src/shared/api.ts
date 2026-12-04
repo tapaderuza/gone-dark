@@ -53,6 +53,8 @@ export type GameState = {
   firstFinder: string | null;
   /** Days on which this subreddit has brought the crew home (somebody found the boat). */
   crewsHome: number;
+  /** Crews this player has found, all time. */
+  myRescues: number;
 };
 
 export type DropRequest = { cell: number };

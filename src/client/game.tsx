@@ -14,7 +14,13 @@ import {
   type Band,
   type Drop,
 } from '../shared/engine';
-import { aboardText, dawnText, rescueText, type Crew } from '../shared/crew';
+import {
+  aboardText,
+  dawnText,
+  ordinal,
+  rescueText,
+  type Crew,
+} from '../shared/crew';
 import {
   askLogin,
   dropAt,
@@ -261,6 +267,9 @@ const Result = ({
           🛟 {won ? rescueText(gs.crew) : dawnText(gs.crew)}
         </p>
         <p className="mt-0.5 text-[12px] leading-snug text-muted">
+          {won && gs.myRescues > 1
+            ? `Your ${ordinal(gs.myRescues)} crew brought home. `
+            : ''}
           {firstIsMe
             ? `You were the first to reach them today. `
             : gs.firstFinder

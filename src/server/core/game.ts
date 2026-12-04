@@ -43,6 +43,8 @@ const key = {
   resultsThread: 'gd:results',
   /** Days on which somebody in this subreddit found the boat and brought the crew home. */
   crewsHome: 'gd:crewshome',
+  /** How many crews one searcher has found, all time. */
+  rescues: (userId: string) => `gd:rescues:${userId}`,
 };
 
 export const weekOf = (day: number): number => Math.floor((day - 1) / 7) + 1;
@@ -110,7 +112,7 @@ const recordWin = async (day: number, userId: string): Promise<void> => {
   await ensureCrewsHome();
   const wonNow = await redis.hIncrBy(key.stats(day), 'won', 1);
   const name = await reddit.getCurrentUsername();
-  const writes: Promise<unknown>[] = [];
+  const writes: Promise<unknown>[] = [redis.incrBy(key.rescues(userId), 1)];
   if (name) writes.push(redis.hSet(key.names, { [userId]: name }));
   if (wonNow === 1) {
     writes.push(redis.incrBy(key.crewsHome, 1));
@@ -307,7 +309,7 @@ const nextShipAt = (day: number): string =>
 
 export const getState = async (day: number): Promise<GameState> => {
   const userId = context.userId;
-  const [puzzle, play, streak, username, joined, crewsHome, first] =
+  const [puzzle, play, streak, username, joined, crewsHome, first, rescues] =
     await Promise.all([
       puzzleFor(day),
       readPlay(day, userId),
@@ -316,6 +318,7 @@ export const getState = async (day: number): Promise<GameState> => {
       userId ? redis.get(key.joined(userId)) : Promise.resolve(undefined),
       ensureCrewsHome(),
       redis.hGet(key.stats(day), 'first'),
+      userId ? redis.get(key.rescues(userId)) : Promise.resolve(undefined),
     ]);
   const region = regionFor(day);
   const finished = play.status !== 'playing';
@@ -344,12 +347,18 @@ export const getState = async (day: number): Promise<GameState> => {
     crew: crewFor(day),
     firstFinder: finished ? (first ?? null) : null,
     crewsHome,
+    myRescues: Number(rescues ?? 0),
   };
 };
 
-/** Flair text for a streak, e.g. "🔊 Sonar streak 4 · best 9". Reddit caps flair at 64 characters. */
-export const streakFlair = (current: number, best: number): string =>
-  `🔊 Sonar streak ${current} · best ${best}`;
+/**
+ * Flair text, e.g. "🛟 12 crews home · 🔊 streak 4 · best 9", or "🔊 Sonar streak 4 · best 9"
+ * before the first rescue. Reddit caps flair at 64 characters.
+ */
+export const streakFlair = (current: number, best: number, rescues = 0): string =>
+  rescues > 0
+    ? `🛟 ${rescues} crew${rescues === 1 ? '' : 's'} home · 🔊 streak ${current} · best ${best}`
+    : `🔊 Sonar streak ${current} · best ${best}`;
 
 /** Subscribes the player to this subreddit so tomorrow's ship shows up in their feed. */
 export const joinSubreddit = async (
@@ -566,15 +575,16 @@ export const shareResult = async (
   // The streak shows next to the player's name in this subreddit. Best effort:
   // a failure here must not undo the comment that was just posted.
   try {
-    const [username, streak] = await Promise.all([
+    const [username, streak, rescues] = await Promise.all([
       reddit.getCurrentUsername(),
       readStreak(userId, day),
+      redis.get(key.rescues(userId)),
     ]);
     if (username && context.subredditName && streak.current > 0) {
       await reddit.setUserFlair({
         subredditName: context.subredditName,
         username,
-        text: streakFlair(streak.current, streak.best),
+        text: streakFlair(streak.current, streak.best, Number(rescues ?? 0)),
         backgroundColor: '#ffb547',
         textColor: 'dark',
       });

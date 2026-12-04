@@ -137,6 +137,7 @@ const state = (play: Play): GameState => {
     crew,
     firstFinder: finished ? 'harbour_owl' : null,
     crewsHome: Math.max(0, day - 2),
+    myRescues: play.status === 'won' ? 1 : 0,
   };
 };
 
