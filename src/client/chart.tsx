@@ -287,7 +287,7 @@ export const Chart = (p: Props) => {
           <g transform={`translate(${cx(p.ship)} ${cy(p.ship)})`}>
             {p.found && (
               <circle
-                r={0.95}
+                r={1.7}
                 fill="url(#gd-lights)"
                 className="lights-on"
                 aria-hidden

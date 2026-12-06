@@ -84,7 +84,7 @@ export const Splash = () => {
         <h1 className="mt-1 text-[32px] font-black uppercase leading-none tracking-[0.2em]">
           Gone Dark
         </h1>
-        <p className="mx-auto mt-2 max-w-[22rem] text-[15px] leading-snug text-muted">
+        <p className="mx-auto mt-2 max-w-[22rem] text-[15px] leading-snug text-text/90 [text-shadow:0_1px_10px_rgba(6,18,28,0.95)]">
           {s
             ? `The ${s.boat} lost its lights and radio near ${s.regionName}, ${s.aboard}.`
             : 'A boat lost its lights and radio.'}{' '}

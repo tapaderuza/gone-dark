@@ -348,7 +348,8 @@ const Result = ({
       )}
       {gs.streak.current > 0 && !gs.shared && (
         <p className="mt-1.5 text-center text-[11px] text-muted">
-          Posting also shows your streak as flair in r/{gs.subreddit}.
+          Posting also shows your rescues and streak as flair in r/
+          {gs.subreddit}.
         </p>
       )}
       {gs.subreddit && (
@@ -377,6 +378,13 @@ export const App = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  // The moment the search ends: the full chart stays up with the boat's lights coming on, before the results.
+  const [moment, setMoment] = useState(false);
+  useEffect(() => {
+    if (!moment) return;
+    const t = window.setTimeout(() => setMoment(false), 3600);
+    return () => window.clearTimeout(t);
+  }, [moment]);
   const [sharing, setSharing] = useState(false);
   const [joining, setJoining] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -471,6 +479,7 @@ export const App = () => {
     setSelected(null);
     setNotice(null);
     setGs(r);
+    if (r.status !== 'playing') setMoment(true);
     if (coach && (r.drops.length >= 2 || r.status !== 'playing')) {
       markIntroSeen();
       setCoach(false);
@@ -624,6 +633,25 @@ export const App = () => {
                   : `Drop buoy ${gs.drops.length + 1} at ${cellLabel(selected)}`}
             </button>
           )}
+        </footer>
+      ) : moment ? (
+        <footer
+          className="border-t border-white/10 bg-panel px-4 pb-5 pt-4 text-center"
+          aria-live="assertive"
+        >
+          <h2 className="text-[30px] font-extrabold uppercase leading-none tracking-[0.14em]">
+            {gs.status === 'won' ? 'Contact' : 'Out of buoys'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-[24rem] text-[17px] font-semibold leading-snug text-amber">
+            🛟{' '}
+            {gs.status === 'won' ? rescueText(gs.crew) : dawnText(gs.crew)}
+          </p>
+          <button
+            onClick={() => setMoment(false)}
+            className="mt-3 h-10 rounded-full border border-white/20 px-5 text-[14px] font-semibold text-muted"
+          >
+            See the results
+          </button>
         </footer>
       ) : (
         <Result
