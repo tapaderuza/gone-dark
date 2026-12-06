@@ -336,11 +336,17 @@ export const shareText = (
   day: number,
   regionName: string,
   drops: readonly Drop[],
-  won: boolean
+  won: boolean,
+  boat?: string
 ): string => {
   const line = drops.map((d) => BAND_SYMBOLS[d.band]).join(' ');
   const result = won
     ? `found in ${drops.length}/${MAX_DROPS}`
     : `lost contact (${MAX_DROPS}/${MAX_DROPS})`;
-  return `Gone Dark #${day} · ${regionName} — ${result}\n\n${line}`;
+  const crew = boat
+    ? won
+      ? `\n\n🛟 Brought the crew of the ${boat} home.`
+      : `\n\n🛟 The ${boat} was found by a lifeboat at dawn. Everyone safe.`
+    : '';
+  return `Gone Dark #${day} · ${regionName} — ${result}\n\n${line}${crew}`;
 };

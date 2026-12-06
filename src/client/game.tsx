@@ -15,6 +15,13 @@ import {
   type Drop,
 } from '../shared/engine';
 import {
+  aboardText,
+  dawnText,
+  ordinal,
+  rescueText,
+  type Crew,
+} from '../shared/crew';
+import {
   askLogin,
   dropAt,
   isError,
@@ -107,10 +114,12 @@ const BuoyTally = ({ drops, max }: { drops: readonly Drop[]; max: number }) => (
 
 const Help = ({
   cellKm,
+  crew,
   first,
   onClose,
 }: {
   cellKm: number;
+  crew: Crew;
   first: boolean;
   onClose: () => void;
 }) => (
@@ -122,12 +131,13 @@ const Help = ({
   >
     <div className="w-full rounded-t-2xl border-t border-white/10 bg-panel px-5 pb-5 pt-4">
       <h2 id="help-title" className="text-[19px] font-semibold">
-        A boat has gone dark
+        The {crew.boat} has gone dark
       </h2>
       <p className="mt-1 text-[14px] leading-snug text-muted">
-        Its lights and radio failed after its last call{' '}
-        <span className="text-amber">⊕</span>, but the engine still runs. You
-        have six sonar buoys to find the crew.
+        A {crew.kind} with {aboardText(crew)}. Its lights and radio failed
+        after its last call <span className="text-amber">⊕</span>, but the
+        engine still runs. You have six sonar buoys to find {crew.skipper} and
+        the crew.
       </p>
       <table className="mt-3 w-full text-[14px]">
         <tbody>
@@ -227,6 +237,8 @@ const Result = ({
     won && finished > 1 ? Math.round((100 * needMore) / finished) : null;
   const countdown = useCountdown(gs.nextAt);
   const ship = gs.ship === null ? '' : cellLabel(gs.ship);
+  const firstIsMe =
+    gs.firstFinder !== null && gs.firstFinder === gs.username;
 
   return (
     <section
@@ -250,6 +262,24 @@ const Result = ({
         The expert needed {gs.par}.
         {pct !== null && ` ${pct}% of searchers needed more.`}
       </p>
+      <div className="mt-2 rounded-xl border border-amber/30 bg-amber/[0.07] px-3 py-2">
+        <p className="text-[15px] font-semibold leading-snug text-text">
+          🛟 {won ? rescueText(gs.crew) : dawnText(gs.crew)}
+        </p>
+        <p className="mt-0.5 text-[12px] leading-snug text-muted">
+          {won && gs.myRescues > 1
+            ? `Your ${ordinal(gs.myRescues)} crew brought home. `
+            : ''}
+          {firstIsMe
+            ? `You were the first to reach them today. `
+            : gs.firstFinder
+              ? `First to reach them today: u/${gs.firstFinder}. `
+              : ''}
+          {gs.subreddit && gs.crewsHome > 0
+            ? `r/${gs.subreddit} has brought ${gs.crewsHome} crew${gs.crewsHome === 1 ? '' : 's'} home.`
+            : ''}
+        </p>
+      </div>
       <div
         className="mt-3 flex h-16 items-end gap-1.5"
         role="img"
@@ -318,7 +348,8 @@ const Result = ({
       )}
       {gs.streak.current > 0 && !gs.shared && (
         <p className="mt-1.5 text-center text-[11px] text-muted">
-          Posting also shows your streak as flair in r/{gs.subreddit}.
+          Posting also shows your rescues and streak as flair in r/
+          {gs.subreddit}.
         </p>
       )}
       {gs.subreddit && (
@@ -347,6 +378,13 @@ export const App = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  // The moment the search ends: the full chart stays up with the boat's lights coming on, before the results.
+  const [moment, setMoment] = useState(false);
+  useEffect(() => {
+    if (!moment) return;
+    const t = window.setTimeout(() => setMoment(false), 3600);
+    return () => window.clearTimeout(t);
+  }, [moment]);
   const [sharing, setSharing] = useState(false);
   const [joining, setJoining] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -441,6 +479,7 @@ export const App = () => {
     setSelected(null);
     setNotice(null);
     setGs(r);
+    if (r.status !== 'playing') setMoment(true);
     if (coach && (r.drops.length >= 2 || r.status !== 'playing')) {
       markIntroSeen();
       setCoach(false);
@@ -474,7 +513,7 @@ export const App = () => {
       return {
         color: '#ffb547',
         title: `Last call ${gs.clue.hoursDark} h ago · up to ${gs.clue.knots} knots`,
-        detail: `It is somewhere in the lit water: ${lit.size} squares.`,
+        detail: `“${gs.crew.lastCall}” — ${gs.crew.skipper}. They are somewhere in the lit water: ${lit.size} squares.`,
       };
     }
     const r = reading(last.band, cellKm);
@@ -501,6 +540,9 @@ export const App = () => {
           </h1>
           <div className="truncate text-[12px] text-muted">
             {gs.region.where}
+          </div>
+          <div className="mt-0.5 truncate text-[12px] text-amber">
+            The {gs.crew.boat} · {gs.crew.kind} · {aboardText(gs.crew)}
           </div>
         </div>
         <button
@@ -592,6 +634,25 @@ export const App = () => {
             </button>
           )}
         </footer>
+      ) : moment ? (
+        <footer
+          className="border-t border-white/10 bg-panel px-4 pb-5 pt-4 text-center"
+          aria-live="assertive"
+        >
+          <h2 className="text-[30px] font-extrabold uppercase leading-none tracking-[0.14em]">
+            {gs.status === 'won' ? 'Contact' : 'Out of buoys'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-[24rem] text-[17px] font-semibold leading-snug text-amber">
+            🛟{' '}
+            {gs.status === 'won' ? rescueText(gs.crew) : dawnText(gs.crew)}
+          </p>
+          <button
+            onClick={() => setMoment(false)}
+            className="mt-3 h-10 rounded-full border border-white/20 px-5 text-[14px] font-semibold text-muted"
+          >
+            See the results
+          </button>
+        </footer>
       ) : (
         <Result
           gs={gs}
@@ -607,6 +668,7 @@ export const App = () => {
       {help && (
         <Help
           cellKm={cellKm}
+          crew={gs.crew}
           first={help === 'intro'}
           onClose={() => {
             markIntroSeen();

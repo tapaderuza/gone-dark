@@ -168,6 +168,11 @@ export const Chart = (p: Props) => {
         <clipPath id="frame">
           <rect width={COLS} height={ROWS} rx={0.18} />
         </clipPath>
+        <radialGradient id="gd-lights">
+          <stop offset="0%" stopColor="#ffe2a8" stopOpacity={0.9} />
+          <stop offset="55%" stopColor="#ffb547" stopOpacity={0.35} />
+          <stop offset="100%" stopColor="#ffb547" stopOpacity={0} />
+        </radialGradient>
         <pattern
           id="ruled"
           width={0.28}
@@ -280,6 +285,14 @@ export const Chart = (p: Props) => {
         ))}
         {p.ship !== null && (
           <g transform={`translate(${cx(p.ship)} ${cy(p.ship)})`}>
+            {p.found && (
+              <circle
+                r={1.7}
+                fill="url(#gd-lights)"
+                className="lights-on"
+                aria-hidden
+              />
+            )}
             <circle
               r={0.5}
               fill="none"

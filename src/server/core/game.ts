@@ -7,6 +7,7 @@ import type {
   Status,
   Summary,
 } from '../../shared/api';
+import { aboardText, crewForDay, type Crew } from '../../shared/crew';
 import { cellName, recapText } from '../../shared/recap';
 import {
   COLS,
@@ -40,6 +41,10 @@ const key = {
   names: 'gd:names',
   /** postId -> id of the app's pinned results comment ('pending' while it is being made). */
   resultsThread: 'gd:results',
+  /** Days on which somebody in this subreddit found the boat and brought the crew home. */
+  crewsHome: 'gd:crewshome',
+  /** How many crews one searcher has found, all time. */
+  rescues: (userId: string) => `gd:rescues:${userId}`,
 };
 
 export const weekOf = (day: number): number => Math.floor((day - 1) / 7) + 1;
@@ -82,6 +87,40 @@ export const today = (): number => Math.max(1, dayNumber(new Date()));
 export const regionFor = (day: number): RegionData =>
   regionForDay(REGIONS, day);
 
+export const crewFor = (day: number): Crew =>
+  crewForDay(regionFor(day).id, day);
+
+/**
+ * The count of crews this subreddit has brought home. Made on first use from the
+ * days already played, so installs from before the counter existed start right.
+ */
+const ensureCrewsHome = async (): Promise<number> => {
+  const stored = await redis.get(key.crewsHome);
+  if (stored !== undefined && stored !== null) return Number(stored);
+  const last = today();
+  const days = Array.from({ length: last }, (_, i) => i + 1);
+  const won = await Promise.all(
+    days.map((d) => redis.hGet(key.stats(d), 'won'))
+  );
+  const count = won.filter((w) => Number(w ?? 0) > 0).length;
+  await redis.set(key.crewsHome, String(count));
+  return count;
+};
+
+/** A searcher found the boat: count it, and the first one of the day brings the crew home. */
+const recordWin = async (day: number, userId: string): Promise<void> => {
+  await ensureCrewsHome();
+  const wonNow = await redis.hIncrBy(key.stats(day), 'won', 1);
+  const name = await reddit.getCurrentUsername();
+  const writes: Promise<unknown>[] = [redis.incrBy(key.rescues(userId), 1)];
+  if (name) writes.push(redis.hSet(key.names, { [userId]: name }));
+  if (wonNow === 1) {
+    writes.push(redis.incrBy(key.crewsHome, 1));
+    if (name) writes.push(redis.hSet(key.stats(day), { first: name }));
+  }
+  await Promise.all(writes);
+};
+
 export const puzzleFor = async (day: number): Promise<Puzzle> => {
   const cached = await redis.get(key.puzzle(day));
   if (cached) return JSON.parse(cached) as Puzzle;
@@ -111,14 +150,15 @@ export const ensureDailyPost = async (
   if (!claimed) throw new Error(`Day ${day} is already being posted`);
   try {
     const region = regionFor(day);
+    const crew = crewFor(day);
     await puzzleFor(day);
     const post = await reddit.submitCustomPost({
       subredditName: context.subredditName,
-      title: `Gone Dark #${day} · ${region.name}`,
+      title: `Gone Dark #${day} · ${region.name} · the ${crew.boat} has gone dark, ${aboardText(crew)}`,
       entry: 'default',
       postData: { day },
       textFallback: {
-        text: `Gone Dark #${day}: a boat lost its lights and radio near ${region.name}. Drop sonar buoys to find it. Open this post on reddit.com or in the Reddit app to play.`,
+        text: `Gone Dark #${day}: the ${crew.boat}, a ${crew.kind} with ${aboardText(crew)}, lost its lights and radio near ${region.name}. Drop sonar buoys to find the crew. Open this post on reddit.com or in the Reddit app to play.`,
       },
     });
     await redis.hSet(key.posts, { [String(day)]: post.id });
@@ -191,10 +231,12 @@ export const postRecap = async (day: number): Promise<string> => {
   const claimed = await redis.hSetNX('gd:recaps', String(day), 'pending');
   if (!claimed) return 'already posted';
   try {
-    const [puzzle, stats] = await Promise.all([
+    const [puzzle, stats, crewsHome] = await Promise.all([
       puzzleFor(day),
       redis.hGetAll(key.stats(day)),
+      ensureCrewsHome(),
     ]);
+    const crew = crewFor(day);
     const text = recapText(
       day,
       regionFor(day).name,
@@ -209,7 +251,14 @@ export const postRecap = async (day: number): Promise<string> => {
         ),
         bestStreak: Number(stats.beststreak ?? 0),
       },
-      MAX_DROPS
+      MAX_DROPS,
+      {
+        boat: crew.boat,
+        aboard: aboardText(crew),
+        firstFinder: stats.first ?? null,
+        crewsHome,
+        subreddit: context.subredditName ?? '',
+      }
     );
     if (!text) {
       await redis.hSet('gd:recaps', { [String(day)]: 'quiet' });
@@ -260,13 +309,17 @@ const nextShipAt = (day: number): string =>
 
 export const getState = async (day: number): Promise<GameState> => {
   const userId = context.userId;
-  const [puzzle, play, streak, username, joined] = await Promise.all([
-    puzzleFor(day),
-    readPlay(day, userId),
-    readStreak(userId, day),
-    userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
-    userId ? redis.get(key.joined(userId)) : Promise.resolve(undefined),
-  ]);
+  const [puzzle, play, streak, username, joined, crewsHome, first, rescues] =
+    await Promise.all([
+      puzzleFor(day),
+      readPlay(day, userId),
+      readStreak(userId, day),
+      userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
+      userId ? redis.get(key.joined(userId)) : Promise.resolve(undefined),
+      ensureCrewsHome(),
+      redis.hGet(key.stats(day), 'first'),
+      userId ? redis.get(key.rescues(userId)) : Promise.resolve(undefined),
+    ]);
   const region = regionFor(day);
   const finished = play.status !== 'playing';
   const { center: _center, ...publicRegion } = region;
@@ -291,12 +344,21 @@ export const getState = async (day: number): Promise<GameState> => {
     joined: Boolean(joined),
     leaderboard: finished ? await readLeaderboard(day, userId) : null,
     nextAt: nextShipAt(day),
+    crew: crewFor(day),
+    firstFinder: finished ? (first ?? null) : null,
+    crewsHome,
+    myRescues: Number(rescues ?? 0),
   };
 };
 
-/** Flair text for a streak, e.g. "🔊 Sonar streak 4 · best 9". Reddit caps flair at 64 characters. */
-export const streakFlair = (current: number, best: number): string =>
-  `🔊 Sonar streak ${current} · best ${best}`;
+/**
+ * Flair text, e.g. "🛟 12 crews home · 🔊 streak 4 · best 9", or "🔊 Sonar streak 4 · best 9"
+ * before the first rescue. Reddit caps flair at 64 characters.
+ */
+export const streakFlair = (current: number, best: number, rescues = 0): string =>
+  rescues > 0
+    ? `🛟 ${rescues} crew${rescues === 1 ? '' : 's'} home · 🔊 streak ${current} · best ${best}`
+    : `🔊 Sonar streak ${current} · best ${best}`;
 
 /** Subscribes the player to this subreddit so tomorrow's ship shows up in their feed. */
 export const joinSubreddit = async (
@@ -313,11 +375,13 @@ export const joinSubreddit = async (
 export const getSummary = async (day: number): Promise<Summary> => {
   const userId = context.userId;
   const region = regionFor(day);
-  const [stats, play, streak] = await Promise.all([
+  const [stats, play, streak, crewsHome] = await Promise.all([
     redis.hGet(key.stats(day), 'players'),
     userId ? readPlay(day, userId) : Promise.resolve(null),
     readStreak(userId, day),
+    ensureCrewsHome(),
   ]);
+  const crew = crewFor(day);
   return {
     type: 'summary',
     day,
@@ -327,6 +391,9 @@ export const getSummary = async (day: number): Promise<Summary> => {
     players: Number(stats ?? 0),
     status: play && play.drops.length ? play.status : null,
     streak: streak.current,
+    boat: crew.boat,
+    aboard: aboardText(crew),
+    crewsHome,
   };
 };
 
@@ -372,17 +439,14 @@ export const dropBuoy = async (
   if (band === 0) {
     play.status = 'won';
     writes.push(
-      redis.hIncrBy(key.stats(day), 'won', 1),
+      recordWin(day, userId),
       redis.hIncrBy(key.stats(day), `w${play.drops.length}`, 1),
       recordStreak(userId, day, true),
       redis.zIncrBy(
         key.week(weekOf(day)),
         userId,
         pointsFor(play.drops.length)
-      ),
-      reddit
-        .getCurrentUsername()
-        .then((name) => (name ? redis.hSet(key.names, { [userId]: name }) : 0))
+      )
     );
   } else if (play.drops.length >= MAX_DROPS) {
     play.status = 'lost';
@@ -399,6 +463,8 @@ export const dropBuoy = async (
 const resultsThreadText = (day: number, regionName: string): string =>
   [
     `**Results for Gone Dark #${day} · ${regionName}**`,
+    '',
+    `The ${crewFor(day).boat} is out there with ${aboardText(crewFor(day))}. Every buoy you drop helps bring them home.`,
     '',
     'Finished the search? Press **Post my result** in the game and it lands here as a reply.',
     'Tell the others how you read the buoys, but keep the final square to yourself until tomorrow.',
@@ -500,7 +566,8 @@ export const shareResult = async (
     day,
     regionFor(day).name,
     play.drops,
-    play.status === 'won'
+    play.status === 'won',
+    crewFor(day).boat
   );
   await replyWithResult(postId, day, text);
   play.shared = true;
@@ -508,15 +575,16 @@ export const shareResult = async (
   // The streak shows next to the player's name in this subreddit. Best effort:
   // a failure here must not undo the comment that was just posted.
   try {
-    const [username, streak] = await Promise.all([
+    const [username, streak, rescues] = await Promise.all([
       reddit.getCurrentUsername(),
       readStreak(userId, day),
+      redis.get(key.rescues(userId)),
     ]);
     if (username && context.subredditName && streak.current > 0) {
       await reddit.setUserFlair({
         subredditName: context.subredditName,
         username,
-        text: streakFlair(streak.current, streak.best),
+        text: streakFlair(streak.current, streak.best, Number(rescues ?? 0)),
         backgroundColor: '#ffb547',
         textColor: 'dark',
       });

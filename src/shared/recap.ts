@@ -12,6 +12,19 @@ export type DayStats = {
   bestStreak: number;
 };
 
+/** The human side of the recap: who was out there and who brought them home. */
+export type RecapCrew = {
+  boat: string;
+  /** "3 aboard" or "3 aboard and a dog". */
+  aboard: string;
+  /** Username of the first searcher who found the boat. */
+  firstFinder: string | null;
+  /** Days on which this subreddit has brought the crew home, this one included. */
+  crewsHome: number;
+  /** Subreddit name without "r/". */
+  subreddit: string;
+};
+
 /** Chart label of a cell on a grid `cols` wide, e.g. A1, B2 (same as the game's chart). */
 export const cellName = (cell: number, cols = 12): string =>
   `${String.fromCharCode(65 + (cell % cols))}${Math.floor(cell / cols) + 1}`;
@@ -32,7 +45,8 @@ export const recapText = (
   shipLabel: string,
   par: number,
   s: DayStats,
-  maxDrops = 6
+  maxDrops = 6,
+  crew?: RecapCrew
 ): string | null => {
   if (s.players <= 0) return null;
   const rows = [
@@ -56,6 +70,23 @@ export const recapText = (
     '',
     ...chart.map((l) => `    ${l}`),
   ];
+  if (crew && s.won > 0) {
+    lines.push(
+      '',
+      `The ${crew.boat} (${crew.aboard}) is home safe.` +
+        (crew.firstFinder ? ` First to reach them: u/${crew.firstFinder}.` : '')
+    );
+    if (crew.subreddit && crew.crewsHome > 1)
+      lines.push(
+        '',
+        `r/${crew.subreddit} has now brought ${crew.crewsHome} crews home.`
+      );
+  } else if (crew) {
+    lines.push(
+      '',
+      `Nobody reached the ${crew.boat} in time, so a lifeboat found them at first light. All safe.`
+    );
+  }
   if (s.bestStreak > 1)
     lines.push('', `Longest streak still alive: ${s.bestStreak} days.`);
   lines.push('', "Another boat has gone dark. Today's post is up: fair winds.");

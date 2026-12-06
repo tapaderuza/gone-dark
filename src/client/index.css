@@ -80,9 +80,27 @@ button:focus-visible {
   animation: pulse 1.8s ease-in-out infinite;
 }
 
+/* The boat's lights come back on when it is found. */
+@keyframes lights-on {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.75;
+  }
+}
+
+.lights-on {
+  animation: lights-on 1.6s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sonar,
-  .pulse {
+  .pulse,
+  .lights-on {
     animation: none;
   }
 }
